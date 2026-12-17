@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅 debug 变体生效（覆盖 main 里的同名文件）。
+
+  生产包仍然只信任系统 CA、只走 HTTPS；这里放开明文是为了「先在电脑上跑通」：
+  README 里的本机调试流程让手机填 http://<局域网IP>:8787，
+  但 main 的配置把明文一刀切禁掉，导致那条流程根本走不通。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
