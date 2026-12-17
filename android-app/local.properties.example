@@ -1,0 +1,10 @@
+# Copy to local.properties and fill in your own machine values.
+# Never commit local.properties.
+sdk.dir=/path/to/android-sdk
+
+# Optional map/geocoding keys (AMap is a separate proprietary SDK).
+# AMAP_KEY=your_amap_android_key
+# AMAP_WEB_KEY=your_amap_web_key
+
+# Optional: override the server URL baked into a debug build.
+# SERVER_URL=https://your-server.example.com
