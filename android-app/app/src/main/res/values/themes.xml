@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TodayLink" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- 全部透明：App 自己画玻璃背景（GlassBackground 全屏），状态栏/导航栏不再盖白条 -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#F6F8FB</item>
+    </style>
+</resources>
