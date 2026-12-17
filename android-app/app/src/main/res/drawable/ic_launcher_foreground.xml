@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    TodayLink 启动图标前景：两个点 + 一条连线。
+
+    为什么不用定位针：pin 是地图类应用的通用符号，高德/腾讯/百度都是它，
+    装上之后在一屏图标里根本分不出谁是谁。而这个应用真正表达的是
+    「两端始终连着」——两个点被一条线牵着，比一个针更贴近产品本身。
+
+    尺寸按自适应图标规范排：viewBox 108×108，安全区 72×72（18..90），
+    所以图形整体落在 29..76.5 之间，任何裁切形状（圆形/方形/水滴）都不会切到主体。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 连线：半透明，读作「连接」而不是和两端糊成一坨 -->
+    <path
+        android:pathData="M40,44 L69,66"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.45"
+        android:strokeWidth="10"
+        android:strokeLineCap="round" />
+
+    <!-- 我方：大实心圆 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29,44 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 z" />
+
+    <!-- 对方：小实心圆，大小差形成主次 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M61.5,66 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0 z" />
+</vector>
