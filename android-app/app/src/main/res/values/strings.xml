@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TodayLink</string>
+    <string name="notif_channel_tracking">位置守护</string>
+    <string name="notif_tracking_title">行迹 · 正在共享位置</string>
+    <string name="notif_tracking_text">仅与你绑定的对方可见，可随时在应用内暂停</string>
+
+    <string name="nav_location">位置</string>
+    <string name="nav_history">足迹</string>
+    <string name="nav_report">报告</string>
+    <string name="nav_settings">设置</string>
+</resources>
