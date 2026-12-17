@@ -1,0 +1,45 @@
+# Secrets and local machine configuration
+.env
+.env.*
+!.env.example
+.secrets/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+push/pki/
+**/pki/
+*.p12
+*.pem
+*.key
+
+# Build output and dependencies
+node_modules/
+dist/
+build/
+.gradle/
+.idea/
+*.apk
+*.aab
+*.hap
+*.zip
+*.tar.gz
+
+# Runtime data / logs
+.runtime/
+/server/data/
+!/android-app/app/src/main/java/com/todaylink/app/data/
+dist-deploy/
+.qa-tokens.json
+data_test/
+data_smoke/
+data_smoke2/
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# OS / editor
+.DS_Store
+Thumbs.db
