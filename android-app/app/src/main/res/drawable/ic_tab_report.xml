@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!--
+      底部 tab「报告」图标：三根柱状图，底边对齐。
+      原来用的是 Icons.Filled.Info（圆圈 i），那是「关于/说明」，不是「数据报告」。
+      柱子高度 9.8 / 14 / 6，宽 3，间距 2.6，视觉重量与相邻 tab 的实心图标一致。
+    -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M5,9.2h3V19H5z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M10.5,5h3v14h-3z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M16,13h3v6h-3z" />
+</vector>
