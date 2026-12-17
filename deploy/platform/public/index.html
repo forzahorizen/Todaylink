@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>TodayLink 部署台 · FinalTask</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <rect x="2" y="2" width="36" height="36" rx="11" fill="#e2543a"/>
+          <circle cx="14" cy="20" r="5.2" stroke="#fff" stroke-width="2.6"/>
+          <circle cx="26" cy="20" r="5.2" stroke="#fff" stroke-width="2.6"/>
+          <path d="M17.6 20h4.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <div class="brand-name">TodayLink</div>
+        <div class="brand-sub">一键部署台</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="主导航">
+      <button class="nav-item" data-view="overview">
+        <svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg>
+        <span>总览</span>
+      </button>
+      <button class="nav-item" data-view="server">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v5H4V5Zm0 9h16v5H4v-5ZM7 7.5h.01M7 16.5h.01"/></svg>
+        <span>服务端</span>
+      </button>
+      <button class="nav-item" data-view="android">
+        <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M10 18h4M9 7h6"/></svg>
+        <span>安卓端</span>
+      </button>
+      <button class="nav-item" data-view="package">
+        <svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12 4 7.5M9 17.2l-2-1.1"/></svg>
+        <span>一键打包</span>
+      </button>
+      <button class="nav-item" data-view="deploy">
+        <svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <span>服务器部署</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="side-env">
+        <div class="side-env-row"><i class="dot" id="side-node-dot"></i><span>Node</span><b id="side-node">—</b></div>
+        <div class="side-env-row"><i class="dot" id="side-docker-dot"></i><span>Docker</span><b id="side-docker">—</b></div>
+        <div class="side-env-row"><i class="dot" id="side-sdk-dot"></i><span>Android SDK</span><b id="side-sdk">—</b></div>
+      </div>
+      <div class="side-note">仅监听本机 127.0.0.1<br/>License · AGPL-3.0-only</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="page-title">总览</h1>
+        <p id="page-sub" class="sub">环境检测与部署进度</p>
+      </div>
+      <div class="top-actions">
+        <span class="busy-pill hidden" id="busy-pill"><span class="spinner"></span> 任务运行中</span>
+        <button class="btn ghost" id="btn-refresh">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+          刷新状态
+        </button>
+      </div>
+    </header>
+
+    <!-- ============ 总览 ============ -->
+    <section class="view" data-view="overview">
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">FINAL TASK · TODAYLINK</div>
+          <h2>从源码到手机，三步跑起来。</h2>
+          <p id="hero-desc">服务端一键启动、安卓端一键出包、服务器一键部署包。所有操作都在本机完成，密钥自动生成，不需要手工改配置。</p>
+          <div class="hero-actions">
+            <button class="btn primary" id="btn-quick-deploy" data-busy-disable>
+              <svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>
+              一键本地部署
+            </button>
+            <a class="btn ghost" id="hero-admin-link" target="_blank" rel="noopener">
+              打开管理后台
+            </a>
+          </div>
+        </div>
+        <div class="hero-steps">
+          <div class="step-card" data-goto="server">
+            <div class="step-top"><span class="step-no">1</span><span class="chip" id="ov-server-chip">未启动</span></div>
+            <b>服务端</b>
+            <span class="muted" id="ov-server-desc">Docker 容器或 Node.js 直接运行</span>
+            <span class="step-link">去部署 →</span>
+          </div>
+          <div class="step-card" data-goto="android">
+            <div class="step-top"><span class="step-no">2</span><span class="chip" id="ov-apk-chip">未构建</span></div>
+            <b>安卓端 APK</b>
+            <span class="muted" id="ov-apk-desc">Debug / Release 一键构建</span>
+            <span class="step-link">去构建 →</span>
+          </div>
+          <div class="step-card" data-goto="package">
+            <div class="step-top"><span class="step-no">3</span><span class="chip" id="ov-pkg-chip">未生成</span></div>
+            <b>服务器部署包</b>
+            <span class="muted" id="ov-pkg-desc">镜像 + 源码 + APK + install.sh</span>
+            <span class="step-link">去打包 →</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h3>环境检测</h3>
+        <span class="muted" id="env-checked-at"></span>
+      </div>
+      <div class="env-grid" id="env-grid"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>服务端状态</h3>
+            <span class="chip" id="ov-server-status">检测中</span>
+          </div>
+          <div class="kv-list" id="ov-server-detail"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>项目信息</h3>
+            <span class="chip plain">FinalTask</span>
+          </div>
+          <div class="kv-list" id="ov-project-detail"></div>
+          <div class="hint-box">
+            <b>管理后台访问方式：</b>
+            本机直接运行：<code>http://127.0.0.1:8787/admin</code>；Docker 模式使用独立 HTTPS 管理端口 <code>https://127.0.0.1:18443/admin</code>。
+            在服务器上部署时，通过 SSH 隧道访问后台，详见「服务器部署」页。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 服务端 ============ -->
+    <section class="view" data-view="server" hidden>
+      <div class="section-head">
+        <h3>选择运行方式</h3>
+        <span class="muted">推荐 Docker；没有 Docker 时用 Node.js 直接运行</span>
+      </div>
+      <div class="mode-grid" id="mode-grid">
+        <button class="mode-card" data-mode="docker" type="button">
+          <div class="mode-top">
+            <span class="mode-icon">
+              <svg viewBox="0 0 24 24"><path d="M3 12h18M5 12v5a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-5M8 9l4-4 4 4M12 5v5"/></svg>
+            </span>
+            <span class="chip accent">推荐</span>
+          </div>
+          <b>Docker 容器</b>
+          <p>自动构建镜像并启动 <code>todaylink-server</code>，与服务器部署环境一致，依赖隔离。</p>
+          <span class="mode-status" id="mode-docker-status">检测中…</span>
+        </button>
+        <button class="mode-card" data-mode="direct" type="button">
+          <div class="mode-top">
+            <span class="mode-icon">
+              <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13M18 14l3 3-3 3"/></svg>
+            </span>
+          </div>
+          <b>直接运行 · Node.js</b>
+          <p>在 <code>server/</code> 目录构建并以本机 Node 22 启动，无需 Docker。</p>
+          <span class="mode-status" id="mode-direct-status">检测中…</span>
+        </button>
+      </div>
+
+      <div class="card action-card">
+        <div class="action-head">
+          <div>
+            <h3>服务端控制</h3>
+            <div class="status-line">
+              <i class="dot" id="sv-state-dot"></i>
+              <span id="sv-state-text">检测中…</span>
+            </div>
+          </div>
+          <div class="action-btns">
+            <button class="btn primary" id="btn-server-deploy" data-busy-disable>
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg>
+              构建并启动
+            </button>
+            <button class="btn" id="btn-server-restart" data-busy-disable>重启</button>
+            <button class="btn" id="btn-server-stop" data-busy-disable>停止</button>
+            <button class="btn ghost" id="btn-server-health">检查健康</button>
+          </div>
+        </div>
+        <div class="info-strip" id="sv-info-strip"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>服务端配置 <span class="muted mono">server/.env</span></h3>
+          <span class="chip plain" id="cfg-saved-chip">已保存</span>
+        </div>
+        <div class="form-grid" id="config-form">
+          <label class="field">
+            <span>对外端口 <em>PORT</em></span>
+            <input id="cfg-port" type="number" min="1" max="65535" inputmode="numeric" />
+            <small>安卓客户端第一次启动时填写的端口，默认 8787</small>
+          </label>
+          <label class="field">
+            <span>数据留存天数 <em>RETENTION_DAYS</em></span>
+            <input id="cfg-retention" type="number" min="1" max="3650" inputmode="numeric" />
+            <small>位置、足迹、设备状态等数据的自动清理周期</small>
+          </label>
+          <div class="field">
+            <span>开放注册 <em>ALLOW_REGISTRATION</em></span>
+            <label class="switch-row">
+              <input type="checkbox" id="cfg-register" class="switch" />
+              <span class="switch-label" id="cfg-register-label">允许新用户注册</span>
+            </label>
+            <small>关闭后只能由管理员在后台开通账号</small>
+          </div>
+          <div class="field">
+            <span>手机验证码登录 <em>SMS_ENABLED</em></span>
+            <label class="switch-row">
+              <input type="checkbox" id="cfg-sms-enabled" class="switch" />
+              <span class="switch-label" id="cfg-sms-enabled-label">关闭（仅账号密码登录）</span>
+            </label>
+            <small>开启后 App 登录页显示「用短信验证码登录」（手机号 + 短信验证码），需同时填写模板编码</small>
+          </div>
+          <label class="field">
+            <span>短信模板编码 <em>SMS_TEMPLATE_CODE</em></span>
+            <input id="cfg-sms-template" type="text" autocomplete="off" spellcheck="false" placeholder="短信服务商后台的模板编码" />
+            <small>push.spug.cc 在「验证码 → 短信」选官方模板，URL 最后一段即模板编码</small>
+          </label>
+          <label class="field">
+            <span>短信接口地址 <em>SMS_API_BASE</em></span>
+            <input id="cfg-sms-base" type="text" autocomplete="off" spellcheck="false" placeholder="https://push.spug.cc" />
+            <small>默认 https://push.spug.cc；自建代理时修改</small>
+          </label>
+          <label class="field">
+            <span>验证码有效期 <em>SMS_VALID_MINUTES</em></span>
+            <input id="cfg-sms-valid" type="number" min="1" max="60" inputmode="numeric" />
+            <small>单位：分钟（1–60），模板里的 ${number}</small>
+          </label>
+          <label class="field">
+            <span>App 初始手机号 <em>INITIAL_USER_PHONE</em></span>
+            <input id="cfg-initial-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="例如 13800138000" autocomplete="off" spellcheck="false" />
+            <small>标准 11 位手机号（1[3-9] 开头）；部署启动时创建初始 App 账号，可用「手机号 + 初始密码」登录</small>
+          </label>
+          <label class="field secret-field">
+            <span>App 初始密码 <em>INITIAL_USER_PASSWORD</em><button class="eye" type="button" data-eye="cfg-initial-pass">显示</button></span>
+            <input id="cfg-initial-pass" type="password" autocomplete="off" spellcheck="false" />
+            <small>仅在该手机号账号不存在时创建，不会覆盖已有账号密码；修改后需重新部署 / 重启服务端生效</small>
+          </label>
+          <label class="field secret-field">
+            <span>管理员密码 <em>ADMIN_PASSWORD</em><button class="eye" type="button" data-eye="cfg-admin-pass">显示</button></span>
+            <input id="cfg-admin-pass" type="password" autocomplete="off" spellcheck="false" />
+            <small>管理后台账号 admin 的初始密码，请妥善保存</small>
+          </label>
+          <label class="field secret-field">
+            <span>TOTP 密钥 <em>ADMIN_TOTP_SECRET</em><button class="eye" type="button" data-eye="cfg-totp">显示</button></span>
+            <input id="cfg-totp" type="password" autocomplete="off" spellcheck="false" class="mono" />
+            <small>用于身份验证器的 32 位 Base32 密钥</small>
+          </label>
+          <label class="field secret-field">
+            <span>JWT 签名密钥 <em>JWT_SECRET</em><button class="eye" type="button" data-eye="cfg-jwt">显示</button></span>
+            <input id="cfg-jwt" type="password" autocomplete="off" spellcheck="false" />
+            <small>登录会话签名密钥，修改后所有用户需重新登录</small>
+          </label>
+          <label class="field secret-field">
+            <span>字段加密密钥 <em>DATA_KEY</em><button class="eye" type="button" data-eye="cfg-data-key">显示</button></span>
+            <input id="cfg-data-key" type="password" autocomplete="off" spellcheck="false" />
+            <small>32 字节 Base64；<b>修改后历史加密消息/备忘录将无法解密</b>，请先备份</small>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn primary" id="btn-save-config" data-busy-disable>保存配置</button>
+          <button class="btn danger-ghost" id="btn-regen-config" data-busy-disable>重新生成全部密钥</button>
+          <span class="muted">修改后需要「重启」服务端才会生效（或直接点上方「构建并启动」）</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 安卓端 ============ -->
+    <section class="view" data-view="android" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>构建 APK</h3>
+            <span class="chip plain" id="and-version-chip">—</span>
+          </div>
+          <div class="field">
+            <span>构建类型</span>
+            <div class="segmented" id="and-variant">
+              <button type="button" class="seg-btn active" data-variant="debug">Debug 调试包</button>
+              <button type="button" class="seg-btn" data-variant="release">Release 正式包</button>
+            </div>
+            <small id="and-variant-hint">Debug 包允许 HTTP 明文连接，适合局域网自用与测试。</small>
+          </div>
+
+          <details class="details">
+            <summary>高德地图 Key（可选，留空则构建无地图轻量包）</summary>
+            <div class="form-grid tight">
+              <label class="field">
+                <span>高德地图 Android SDK Key（AMAP_KEY）</span>
+                <input id="and-amap-key" type="text" placeholder="在高德开放平台 lbs.amap.com 申请，绑定包名与签名 SHA-1" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>高德地图 Web 服务 Key（AMAP_WEB_KEY，可选）</span>
+                <input id="and-amap-web-key" type="text" placeholder="高德开放平台「Web 服务」Key，用于逆地理编码（地址解析）" autocomplete="off" />
+              </label>
+            </div>
+            <p class="mini-note"><b>地图能力需要使用高德地图（AMap）Key，请到高德开放平台 lbs.amap.com 自行申请。</b>「Android SDK Key」需选择 Android 平台并绑定包名与签名 SHA-1；「Web 服务 Key」用于逆地理编码，二者不能混用。未填写高德 Android SDK Key 时自动构建<b>无地图轻量包</b>：不声明任何定位权限、不打包高德 SDK、不记录定位；移动距离/步数仍由本机计步传感器本地计算后上报。填写后构建完整地图包。高德 SDK 为独立第三方组件，需遵守高德开放平台条款。</p>
+          </details>
+
+          <details class="details">
+            <summary>构建环境</summary>
+            <div class="form-grid tight">
+              <label class="field">
+                <span>JDK 目录（17–21）</span>
+                <input id="and-jdk-dir" type="text" placeholder="例如 C:\\Program Files\\Eclipse Adoptium\\jdk-17" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Android SDK 目录</span>
+                <input id="and-sdk-dir" type="text" placeholder="包含 platforms/android-34 的目录" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Gradle 缓存目录（可选）</span>
+                <input id="and-gradle-home" type="text" placeholder="留空使用 .runtime/gradle" autocomplete="off" />
+              </label>
+            </div>
+            <div class="env-mini" id="and-env-mini"></div>
+            <button class="btn ghost small" id="btn-save-android-env" data-busy-disable>保存并重新检测</button>
+          </details>
+
+          <div class="build-action">
+            <button class="btn primary" id="btn-build-apk" data-busy-disable>
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+              开始构建 APK
+            </button>
+            <span class="muted">首次构建可能需要数分钟，日志实时输出在底部</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>构建产物</h3>
+            <span class="muted" id="and-devices">未检测设备</span>
+          </div>
+          <div id="apk-list" class="stack"></div>
+          <div class="hint-box" id="and-release-note" hidden>
+            <b>Release 签名说明：</b>首次构建会自动生成 <code>.runtime/keystore/finaltask-release.jks</code> 与 <code>android-app/keystore.properties</code>。
+            请备份这两处；丢失后无法覆盖升级已安装的正式包。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 一键打包 ============ -->
+    <section class="view" data-view="package" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>生成 Linux 服务器部署包</h3>
+            <span class="chip plain">.tar.gz</span>
+          </div>
+          <p class="lead">打包一份可直接上传到服务器的完整部署目录：服务端源码与构建产物、管理后台、一键安装脚本，以及可选的离线镜像、APK 和完整对应源码。</p>
+          <div class="option-list">
+            <label class="option-row">
+              <input type="checkbox" id="pkg-image" class="switch" checked />
+              <div>
+                <b>包含服务端 Docker 离线镜像</b>
+                <small>导出 <code>server-image.tar.gz</code>，服务器无需联网构建即可启动（需要本机 Docker 可用）</small>
+              </div>
+            </label>
+            <label class="option-row">
+              <input type="checkbox" id="pkg-source" class="switch" checked />
+              <div>
+                <b>包含完整对应源码</b>
+                <small>生成 <code>source/FinalTask-&lt;版本&gt;-source.tar.gz</code>，满足 AGPL-3.0 第 13 条源码提供要求</small>
+              </div>
+            </label>
+            <div class="option-row static">
+              <div class="option-text">
+                <b>包含安卓安装包</b>
+                <small>选择要放进部署包 <code>android/</code> 目录的 APK</small>
+              </div>
+              <select id="pkg-apk-variant" class="select">
+                <option value="auto">自动选择（优先 Release）</option>
+                <option value="release">Release 正式包</option>
+                <option value="debug">Debug 调试包</option>
+                <option value="none">不包含 APK</option>
+              </select>
+            </div>
+          </div>
+          <div class="pack-action">
+            <button class="btn primary" id="btn-package" data-busy-disable>
+              <svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12 4 7.5"/></svg>
+              生成部署包
+            </button>
+            <span class="muted" id="pkg-output-hint">输出到 dist-deploy/</span>
+          </div>
+          <div class="hint-box">
+            <b>压缩包内结构：</b>
+            <code>install.sh</code>（一键安装 · Docker 优先 / Node 兜底）、<code>manage.sh</code>、<code>docker-compose.yml</code>、<code>server/</code>、<code>admin/</code>、<code>docs/</code>、<code>source/</code>、<code>android/</code>、<code>checksums.sha256</code>。
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>历史部署包</h3>
+            <span class="muted" id="pkg-count">0 个</span>
+          </div>
+          <div id="pkg-list" class="stack"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 服务器部署 ============ -->
+    <section class="view" data-view="deploy" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h3>把部署包放到 Linux 服务器</h3>
+          <span class="chip accent">Docker 优先 · Node 兜底</span>
+        </div>
+        <p class="lead">在「一键打包」生成 <code>.tar.gz</code> 后，填写服务器信息，下面三步命令会自动生成。安装脚本会自己生成随机密钥、启动服务并打印管理员凭据。</p>
+        <div class="form-grid four" id="deploy-form">
+          <label class="field">
+            <span>服务器 IP / 域名</span>
+            <input id="dep-host" type="text" value="" placeholder="例如 203.0.113.10" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>SSH 用户</span>
+            <input id="dep-user" type="text" value="root" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>SSH 端口</span>
+            <input id="dep-port" type="number" value="22" min="1" max="65535" />
+          </label>
+          <label class="field">
+            <span>安装目录</span>
+            <input id="dep-dir" type="text" value="/opt/finaltask" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>服务端口</span>
+            <input id="dep-svc-port" type="number" value="8787" min="1" max="65535" />
+          </label>
+          <label class="field">
+            <span>部署包</span>
+            <select id="dep-package" class="select"></select>
+          </label>
+        </div>
+      </div>
+
+      <div class="step-block">
+        <div class="step-head"><span class="step-no">1</span><div><b>上传部署包</b><small>在本地电脑的终端执行</small></div></div>
+        <div class="code-block"><pre id="cmd-upload"></pre><button class="copy-btn" data-copy="cmd-upload">复制</button></div>
+      </div>
+      <div class="step-block">
+        <div class="step-head"><span class="step-no">2</span><div><b>登录服务器并一键安装</b><small>自动检测 Docker，没有则使用 Node.js 直接运行</small></div></div>
+        <div class="code-block"><pre id="cmd-install"></pre><button class="copy-btn" data-copy="cmd-install">复制</button></div>
+      </div>
+      <div class="step-block">
+        <div class="step-head"><span class="step-no">3</span><div><b>访问管理后台</b><small>后台走独立 HTTPS 端口 18443（仅宿主机回环），用 SSH 隧道转发</small></div></div>
+        <div class="code-block"><pre id="cmd-tunnel"></pre><button class="copy-btn" data-copy="cmd-tunnel">复制</button></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>安装脚本的可选模式</h3></div>
+          <div class="kv-list">
+            <div class="kv"><span class="k">自动选择（默认）</span><code>sudo bash install.sh</code></div>
+            <div class="kv"><span class="k">强制 Docker</span><code>sudo bash install.sh --docker</code></div>
+            <div class="kv"><span class="k">强制直接运行</span><code>sudo bash install.sh --direct</code></div>
+            <div class="kv"><span class="k">指定端口</span><code>sudo bash install.sh --port 9000</code></div>
+            <div class="kv"><span class="k">日常管理</span><code>bash manage.sh status | stop | start | logs -f</code></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>上线前检查</h3></div>
+          <ul class="check-list">
+            <li>云服务器安全组 / 防火墙放行 TCP <b id="dep-port-echo">8787</b></li>
+            <li>长期公网使用建议前面加 Nginx / Caddy 做 HTTPS 反向代理</li>
+            <li>首次登录后台后绑定 TOTP，并妥善保存 <code>.env</code> 与 <code>data/</code></li>
+            <li>备份 <code>data/</code> 时必须同时备份 <code>DATA_KEY</code></li>
+            <li>部署包内含完整对应源码，符合 AGPL-3.0 第 13 条要求</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="console" id="console" hidden aria-live="polite">
+    <div class="console-head">
+      <div class="console-title">
+        <span class="spinner" id="console-spinner"></span>
+        <b id="console-title">运行输出</b>
+        <span class="chip" id="console-status">运行中</span>
+      </div>
+      <div class="console-actions">
+        <button class="mini-btn" id="console-expand">放大</button>
+        <button class="mini-btn" id="console-copy">复制</button>
+        <button class="mini-btn" id="console-close">收起</button>
+      </div>
+    </div>
+    <div class="console-body" id="console-body" tabindex="0"></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
