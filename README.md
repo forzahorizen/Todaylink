@@ -185,6 +185,7 @@ configuration are included.  See `push/README.md`.
 
 ## Documentation
 
+- [`docs/prerequisite-guide.html`](docs/prerequisite-guide.html) — interactive prerequisite software setup guide (Windows / Linux / push console)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - [`deploy/README.md`](deploy/README.md) — visual deploy console & packaging
 - [`docs/BUILDING.md`](docs/BUILDING.md)
