@@ -1,0 +1,44 @@
+# FinalTask / TodayLink 服务器部署包 compose 模板。
+# 打包时会把 __VERSION__ 替换为服务端版本号，并放到部署包根目录作为 docker-compose.yml。
+#
+# 端口：
+#   8787  App API（HTTP，对外）
+#   18443 管理后台（HTTPS 自签名证书，仅发布到宿主机 127.0.0.1，通过 SSH 隧道访问）
+services:
+  todaylink:
+    image: finaltask/todaylink-server:__VERSION__
+    build:
+      context: ./server
+    container_name: todaylink-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      # 统一北京时间（UTC+8）：日志、后台展示、按天统计分界
+      TZ: "Asia/Shanghai"
+      # 容器内固定 8787，宿主机端口由 .env 的 PORT 决定
+      PORT: "8787"
+      HTTP_BIND_HOST: "0.0.0.0"
+      DB_PATH: /app/data/todaylink.db
+      ADMIN_WEB_DIR: /app/admin
+      ADMIN_PORT: "18443"
+      ADMIN_BIND_HOST: "0.0.0.0"
+      HTTPS_PORT: "8443"
+      TLS_CERT: /app/certs/admin.crt
+      TLS_KEY: /app/certs/admin.key
+    ports:
+      - "${PORT:-8787}:8787"
+      - "127.0.0.1:${ADMIN_HOST_PORT:-18443}:18443"
+    volumes:
+      - ./data:/app/data
+      - ./admin:/app/admin:ro
+      - ./certs:/app/certs:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
