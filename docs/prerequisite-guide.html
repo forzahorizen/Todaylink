@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="TodayLink（FinalTask）前置软件环境操作指引：Windows 本机一键部署、Linux 服务器部署与推送台所需软件的下载、安装、验证与自检脚本。" />
+<meta name="theme-color" content="#f7f5f2" />
+<title>TodayLink 前置软件需求 · 操作台</title>
+<style>
+  :root {
+    --bg: #f6f4f1;
+    --bg-soft: #fbfaf8;
+    --card: #ffffff;
+    --ink: #1b1a1f;
+    --ink-2: #4a4753;
+    --ink-3: #7b7787;
+    --line: rgba(27, 26, 31, .09);
+    --line-strong: rgba(27, 26, 31, .16);
+    --rose: #d94f6a;
+    --rose-soft: #fdeef1;
+    --violet: #6b5bd6;
+    --violet-soft: #efecfd;
+    --sky: #1f8fb8;
+    --sky-soft: #e8f5fb;
+    --green: #178a5b;
+    --green-soft: #e6f6ee;
+    --amber: #b26a00;
+    --amber-soft: #fdf3e2;
+    --radius: 18px;
+    --radius-sm: 12px;
+    --shadow: 0 1px 2px rgba(20, 18, 30, .04), 0 12px 32px -18px rgba(20, 18, 30, .22);
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 520px at 88% -8%, rgba(217, 79, 106, .13), transparent 62%),
+      radial-gradient(900px 480px at 4% 4%, rgba(107, 91, 214, .13), transparent 60%),
+      var(--bg);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--violet); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font-family: inherit; }
+
+  /* ---------- top progress ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    backdrop-filter: saturate(1.4) blur(14px);
+    background: rgba(246, 244, 241, .82);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1120px; margin: 0 auto; padding: 10px 22px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; }
+  .brand-dot {
+    width: 30px; height: 30px; border-radius: 10px; flex: none;
+    background: linear-gradient(135deg, var(--rose), var(--violet));
+    display: grid; place-items: center; color: #fff; font-size: 14px; font-weight: 800;
+    box-shadow: 0 6px 16px -6px rgba(217, 79, 106, .7);
+  }
+  .brand small { font-weight: 500; color: var(--ink-3); margin-left: 2px; }
+  .topbar-bar { flex: 1; height: 8px; border-radius: 99px; background: rgba(27, 26, 31, .08); overflow: hidden; min-width: 60px; }
+  .topbar-fill { height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, var(--rose), var(--violet)); transition: width .35s ease; }
+  .topbar-count { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .topbar-count b { color: var(--ink); }
+
+  /* ---------- layout ---------- */
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px 72px; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .65fr); gap: 22px; padding: 42px 0 18px; align-items: stretch; }
+  .hero-copy h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.2; margin: 10px 0 12px; letter-spacing: -.5px; }
+  .hero-copy h1 em { font-style: normal; background: linear-gradient(92deg, var(--rose), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .8px;
+    color: var(--violet); background: var(--violet-soft); padding: 5px 12px; border-radius: 99px; text-transform: uppercase;
+  }
+  .lead { color: var(--ink-2); font-size: 16px; max-width: 62ch; margin: 0 0 18px; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-strong);
+    background: var(--card); color: var(--ink); padding: 9px 15px; border-radius: 12px;
+    font-size: 14px; font-weight: 600; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+    text-decoration: none;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-color: rgba(107, 91, 214, .35); text-decoration: none; }
+  .btn.primary { background: linear-gradient(135deg, var(--rose), var(--violet)); color: #fff; border-color: transparent; box-shadow: 0 10px 24px -12px rgba(107, 91, 214, .8); }
+  .btn.ghost { background: transparent; }
+  .btn.sm { padding: 6px 10px; font-size: 12.5px; border-radius: 10px; }
+
+  .hero-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  }
+  .ring-row { display: flex; align-items: center; gap: 18px; }
+  .ring { width: 92px; height: 92px; flex: none; position: relative; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-track { fill: none; stroke: rgba(27, 26, 31, .08); stroke-width: 9; }
+  .ring-fill { fill: none; stroke: url(#ringGrad); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 263.9; stroke-dashoffset: 263.9; transition: stroke-dashoffset .45s ease; }
+  .ring-label { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .ring-info strong { display: block; font-size: 15px; }
+  .ring-info span { color: var(--ink-3); font-size: 13px; }
+  .mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mini-stat { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 12px; padding: 9px 4px; text-align: center; }
+  .mini-stat b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .mini-stat span { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+
+  /* ---------- routes ---------- */
+  .route-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px; background: rgba(255, 255, 255, .7); border: 1px solid var(--line); border-radius: 16px; margin: 26px 0 8px; width: fit-content; max-width: 100%; }
+  .route-tab {
+    border: 0; background: transparent; padding: 9px 16px; border-radius: 11px; cursor: pointer;
+    font-size: 14px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; gap: 8px;
+    transition: background .15s ease, color .15s ease;
+  }
+  .route-tab:hover { color: var(--ink); }
+  .route-tab.active { background: var(--ink); color: #fff; }
+  .route-tab .pill { font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: rgba(27, 26, 31, .08); color: inherit; font-variant-numeric: tabular-nums; }
+  .route-tab.active .pill { background: rgba(255, 255, 255, .18); }
+  .route-desc { color: var(--ink-2); font-size: 14px; margin: 4px 0 18px; max-width: 80ch; }
+
+  /* ---------- group ---------- */
+  .group { margin: 28px 0 6px; }
+  .group-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .group-head h2 { margin: 0; font-size: 20px; letter-spacing: -.2px; }
+  .group-head p { margin: 0; color: var(--ink-3); font-size: 13.5px; }
+  .cards { display: grid; gap: 14px; }
+
+  /* ---------- card ---------- */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px;
+    box-shadow: var(--shadow); transition: border-color .18s ease, background .18s ease;
+  }
+  .card.done { border-color: rgba(23, 138, 91, .35); background: linear-gradient(180deg, rgba(230, 246, 238, .55), #fff 46%); }
+  .card-head { display: flex; align-items: flex-start; gap: 14px; }
+  .check {
+    flex: none; width: 26px; height: 26px; margin-top: 2px; border-radius: 9px; border: 1.5px solid var(--line-strong);
+    background: #fff; cursor: pointer; display: grid; place-items: center; color: transparent; font-size: 14px; font-weight: 800;
+    transition: all .15s ease;
+  }
+  .check:hover { border-color: var(--green); }
+  .card.done .check { background: var(--green); border-color: var(--green); color: #fff; }
+  .card-title { flex: 1; min-width: 0; }
+  .card-title h3 { margin: 0; font-size: 17px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tag { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; letter-spacing: .2px; white-space: nowrap; }
+  .tag.req { background: var(--rose-soft); color: #b0314c; }
+  .tag.rec { background: var(--violet-soft); color: #4f40b8; }
+  .tag.opt { background: var(--sky-soft); color: #146f91; }
+  .ver { font-family: var(--mono); font-size: 12px; color: var(--ink-2); background: var(--bg-soft); border: 1px solid var(--line); padding: 1px 8px; border-radius: 8px; }
+  .why { margin: 8px 0 0; color: var(--ink-2); font-size: 14px; }
+  .card-body { padding-left: 40px; }
+  .steps { margin: 12px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 14px; }
+  .steps li { margin: 4px 0; }
+  .steps li::marker { color: var(--violet); font-weight: 700; }
+  .cmd {
+    margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: #17161d;
+  }
+  .cmd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px 6px 12px; background: rgba(255, 255, 255, .05); border-bottom: 1px solid rgba(255, 255, 255, .07); }
+  .cmd-head span { color: #a7a3b8; font-size: 12px; font-family: var(--mono); }
+  .copy {
+    border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .06); color: #e9e7f2;
+    font-size: 12px; padding: 4px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  }
+  .copy:hover { background: rgba(255, 255, 255, .14); }
+  .copy.ok { background: var(--green); border-color: var(--green); color: #fff; }
+  .cmd pre { margin: 0; padding: 11px 14px; overflow-x: auto; color: #f1eff8; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
+  .expect { margin: 9px 0 0; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: flex-start; }
+  .expect b { color: var(--green); white-space: nowrap; }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .link-chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
+    padding: 6px 11px; border-radius: 10px; border: 1px solid var(--line-strong); color: var(--ink);
+    background: var(--bg-soft); transition: all .15s ease;
+  }
+  .link-chip:hover { border-color: var(--violet); color: var(--violet); text-decoration: none; background: var(--violet-soft); }
+  .link-chip.primary-link { background: var(--violet-soft); border-color: rgba(107, 91, 214, .3); color: #4f40b8; }
+
+  /* ---------- info grid ---------- */
+  .section { margin-top: 44px; }
+  .section > h2 { font-size: 21px; margin: 0 0 6px; letter-spacing: -.2px; }
+  .section > p.sub { color: var(--ink-3); margin: 0 0 16px; font-size: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); }
+  .panel h3 { margin: 0 0 10px; font-size: 16px; }
+  .kv { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .kv td { padding: 8px 0; border-bottom: 1px dashed var(--line); vertical-align: top; }
+  .kv tr:last-child td { border-bottom: 0; }
+  .kv td:first-child { color: var(--ink-2); white-space: nowrap; padding-right: 14px; }
+  .kv code, .inline-code { font-family: var(--mono); font-size: 12.5px; background: var(--bg-soft); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+  .script-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .faq details:last-child { border-bottom: 0; }
+  .faq summary { cursor: pointer; font-weight: 600; font-size: 14.5px; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--ink-3); font-weight: 700; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq p { margin: 8px 0 0; color: var(--ink-2); font-size: 14px; }
+
+  footer { margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+  footer a { color: var(--ink-2); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+    background: var(--ink); color: #fff; font-size: 13.5px; padding: 9px 16px; border-radius: 12px;
+    transition: all .22s ease; z-index: 60; box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .5);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 26px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .brand small { display: none; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 14px 56px; }
+    .topbar-inner { padding: 8px 14px; gap: 10px; }
+    .card { padding: 16px; }
+    .card-body { padding-left: 0; margin-top: 12px; }
+    .card-head { gap: 10px; }
+    .topbar-count { display: none; }
+  }
+  @media print {
+    .topbar, .hero-actions, .route-tabs, .copy, .script-row { display: none !important; }
+    body { background: #fff; }
+    .card, .panel { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-dot">T</span>TodayLink <small>前置软件需求 · 操作台</small></div>
+    <div class="topbar-bar" aria-hidden="true"><div class="topbar-fill" id="topFill"></div></div>
+    <div class="topbar-count" id="topCount">已完成 <b>0</b> / 0</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">Prerequisite Setup · 环境准备</span>
+      <h1>把前置软件装齐，<br /><em>再一键部署 TodayLink</em></h1>
+      <p class="lead">本页把 Windows 本机部署、Linux 服务器部署和推送台所需的每一款前置软件拆成可勾选的操作步骤：要装什么、去哪下、怎么装、怎么验证，照着做即可。勾选进度会自动保存在本机浏览器。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="#checklist">开始逐项操作 ↓</a>
+        <button class="btn" id="dlPs" type="button">下载 Windows 自检脚本</button>
+        <button class="btn" id="dlSh" type="button">下载 Linux 自检脚本</button>
+      </div>
+    </div>
+    <aside class="hero-card" aria-label="完成进度">
+      <div class="ring-row">
+        <div class="ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#d94f6a" />
+                <stop offset="100%" stop-color="#6b5bd6" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="50" cy="50" r="42" />
+            <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="42" />
+          </svg>
+          <div class="ring-label" id="ringLabel">0%</div>
+        </div>
+        <div class="ring-info">
+          <strong id="ringTitle">准备就绪度</strong>
+          <span id="ringSub">还没有开始，先挑一条路线</span>
+        </div>
+      </div>
+      <div class="mini-stats">
+        <div class="mini-stat"><b id="statWin">0/0</b><span>Windows 本机</span></div>
+        <div class="mini-stat"><b id="statLinux">0/0</b><span>Linux 服务器</span></div>
+        <div class="mini-stat"><b id="statPush">0/0</b><span>推送台（可选）</span></div>
+      </div>
+    </aside>
+  </section>
+
+  <nav class="route-tabs" id="routeTabs" aria-label="部署路线"></nav>
+  <p class="route-desc" id="routeDesc"></p>
+
+  <div id="checklist" aria-live="polite"></div>
+
+  <section class="section" id="verify">
+    <h2>装完怎么确认？</h2>
+    <p class="sub">最省事的做法是运行自检脚本：它会逐项检测版本、打印通过 / 缺失，并在最后给出汇总。也可以在终端手动执行下面的命令。</p>
+    <div class="grid-2">
+      <div class="panel">
+        <h3>Windows 本机 · 自检脚本</h3>
+        <p class="lead" style="font-size:14px;margin-bottom:8px">下载后右键「使用 PowerShell 运行」，或在 PowerShell 中执行脚本。只做只读检测，不会安装或修改任何东西。</p>
+        <div class="script-row">
+          <button class="btn primary" id="dlPs2" type="button">下载 check-env.ps1</button>
+        </div>
+        <div class="cmd" style="margin-top:14px">
+          <div class="cmd-head"><span>PowerShell</span><button class="copy" type="button" data-copy="powershell -NoProfile -ExecutionPolicy Bypass -File .\check-env.ps1">复制</button></div>
+          <pre>powershell -NoProfile -ExecutionPolicy Bypass -File .\check-env.ps1</pre>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Linux 服务器 · 自检脚本</h3>
+        <p class="lead" style="font-size:14px;margin-bottom:8px">上传到服务器后执行；只读检测 Node、Docker、Git、系统工具、时区与端口占用。</p>
+        <div class="script-row">
+          <button class="btn primary" id="dlSh2" type="button">下载 check-env.sh</button>
+        </div>
+        <div class="cmd" style="margin-top:14px">
+          <div class="cmd-head"><span>Bash</span><button class="copy" type="button" data-copy="bash check-env.sh">复制</button></div>
+          <pre>bash check-env.sh</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="refs">
+    <h2>版本与端口速查</h2>
+    <p class="sub">以下要求来自 TodayLink（FinalTask）v1.5.7 源码中的 <a href="https://github.com/forzahorizen/Todaylink/blob/main/docs/BUILDING.md" target="_blank" rel="noopener">docs/BUILDING.md</a> 与 <a href="https://github.com/forzahorizen/Todaylink/blob/main/deploy/README.md" target="_blank" rel="noopener">deploy/README.md</a>。</p>
+    <div class="grid-2">
+      <div class="panel">
+        <h3>软件版本要求</h3>
+        <table class="kv">
+          <tr><td>Node.js（服务端 / 部署台）</td><td><code>20.x</code> 或 <code>22.x</code> LTS（推荐 22）</td></tr>
+          <tr><td>Node.js（推送台）</td><td><code>22.5+</code></td></tr>
+          <tr><td>JDK（Android 构建）</td><td><code>17</code>（Gradle 8.7 要求）</td></tr>
+          <tr><td>Android SDK</td><td>Platform <code>34</code> + Build-Tools <code>34.x</code>，minSdk 26 / targetSdk 34</td></tr>
+          <tr><td>Gradle</td><td><code>8.7</code>（仓库自带 wrapper，无需手动安装）</td></tr>
+          <tr><td>Docker（可选）</td><td>Docker Engine + Compose v2（推荐容器方式运行服务端）</td></tr>
+          <tr><td>高德地图 Key（可选）</td><td>不填 = 自动构建无地图 / 无定位权限轻量包</td></tr>
+          <tr><td>服务器建议配置</td><td>2 核 2G 起，磁盘 ≥ 10GB，Ubuntu 22.04+ / Debian 12+</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h3>端口与访问入口</h3>
+        <table class="kv">
+          <tr><td><code>8787</code></td><td>服务端 App API（HTTP/HTTPS，<code>/api/health</code> 可用于健康检查）</td></tr>
+          <tr><td><code>18443</code></td><td>管理后台 HTTPS，默认只绑定 <code>127.0.0.1</code>，建议 SSH 隧道或反代访问</td></tr>
+          <tr><td><code>8977</code></td><td>本地可视化部署平台，只监听 <code>127.0.0.1</code>（Windows 双击 <code>Deploy-FinalTask.cmd</code>）</td></tr>
+          <tr><td><code>18900</code></td><td>推送台默认端口，只监听 <code>127.0.0.1</code>（<code>push/.env</code> 的 <code>PORT</code>），必须经 TLS 反向代理访问</td></tr>
+          <tr><td><code>22 / 80 / 443</code></td><td>服务器 SSH 与网站入口（Nginx 反向代理 + HTTPS 证书）</td></tr>
+          <tr><td>公网放行</td><td>安全组 / 防火墙至少放行 22、80、443；8787 建议经 Nginx 反代后不直接裸露</td></tr>
+          <tr><td>时区</td><td>统一北京时间 <code>Asia/Shanghai</code>（安装脚本会自动设置）</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <h2>常见问题</h2>
+    <div class="panel faq">
+      <details open>
+        <summary>我可以跳过 Docker 吗？</summary>
+        <p>可以。部署平台和 <code>install.sh</code> 在检测不到 Docker 时会自动回退到「直接运行」模式（Node.js + <code>npm ci</code> + <code>npm run build</code> + <code>node dist/index.js</code>）。但生产环境仍推荐 Docker，升级与回滚更省心。</p>
+      </details>
+      <details>
+        <summary>没有高德地图 Key 能构建 APK 吗？</summary>
+        <p>能。只要 <code>AMAP_KEY</code> 为空，Gradle 会自动构建「无地图 / 无定位」轻量包：不声明定位权限、不包含地图界面与定位采集、不依赖高德 SDK；聊天、相册、报告、设备状态、设置和通知仍然可用。填入 Key 后重新构建即得到完整地图包。</p>
+      </details>
+      <details>
+        <summary>安装路径带空格或中文会有问题吗？</summary>
+        <p>部署平台已兼容带空格的 Node 安装目录（例如 <code>D:\Node js</code>）。仍建议 Android SDK 与项目目录使用纯英文、无空格路径，避免个别 Gradle 工具链报错。</p>
+      </details>
+      <details>
+        <summary>Windows 上提示「无法加载脚本，因为在此系统上禁止运行脚本」？</summary>
+        <p>用 <code>powershell -NoProfile -ExecutionPolicy Bypass -File .\check-env.ps1</code> 运行即可，只对本次进程放开策略，不修改系统设置。</p>
+      </details>
+      <details>
+        <summary>这个页面的勾选会同步到别的设备吗？</summary>
+        <p>不会。进度只保存在当前浏览器的 localStorage 中，换浏览器或清除站点数据后会重置；页面右下角没有账号系统，也不会上传任何信息。</p>
+      </details>
+    </div>
+  </section>
+
+  <footer>
+    <span>TodayLink（FinalTask）· AGPL-3.0-only · 本页为纯静态单文件，可直接部署到任意站点</span>
+    <span><a href="https://github.com/forzahorizen/Todaylink" target="_blank" rel="noopener">GitHub 仓库</a> · <a href="https://github.com/forzahorizen/Todaylink/blob/main/docs/BUILDING.md" target="_blank" rel="noopener">构建文档</a></span>
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'todaylink-prereq-v1';
+
+  var GROUPS = {
+    win: {
+      title: '路线 A · Windows 本机（一键部署 / 构建 APK / 打包）',
+      desc: '适合在自己电脑上运行服务端、用可视化部署平台构建 APK 和 Linux 部署包。装好 Node 与 JDK、Android SDK 后，双击根目录的 Deploy-FinalTask.cmd 或 FinalTask-Setup.cmd 即可。首次构建建议预留 ≥ 10GB 磁盘空间；8787 / 8977 为本机端口，如被安全软件拦截请放行。',
+      items: [
+        {
+          id: 'win-node', req: 'req', name: 'Node.js 22 LTS', ver: 'v20.x / v22.x',
+          why: '服务端、可视化部署平台与一键安装脚本的运行基础。部署平台零第三方依赖，只用 Node 内置模块。',
+          steps: [
+            '打开 Node.js 官网下载页，选择 Windows 安装包（.msi），版本选 22 LTS（或 20 LTS）。',
+            '安装时保持默认勾选 “Add to PATH”，一路下一步完成安装。',
+            '关闭并重新打开终端（PowerShell / CMD），让环境变量生效。'
+          ],
+          cmds: [{ label: 'PowerShell / CMD', code: 'node -v\nnpm -v' }],
+          expect: 'node -v 输出 v20.x 或 v22.x；npm -v 输出 10.x 左右。',
+          links: [
+            { t: '下载 Node.js（官网）', u: 'https://nodejs.org/zh-cn/download', primary: true },
+            { t: '国内镜像 npmmirror', u: 'https://npmmirror.com/mirrors/node/' }
+          ]
+        },
+        {
+          id: 'win-jdk', req: 'req', name: 'JDK 17（Temurin / OpenJDK）', ver: '17.x',
+          why: 'Android 客户端使用 Gradle 8.7 构建，必须使用 JDK 17。如果只部署服务端、不构建 APK，可以暂时跳过。',
+          steps: [
+            '下载 Eclipse Temurin 17 的 Windows x64 .msi 安装包。',
+            '安装向导里勾选 “Set JAVA_HOME variable” 与 “Add to PATH”。',
+            '重新打开终端，执行 java -version 确认版本为 17。'
+          ],
+          cmds: [{ label: 'PowerShell / CMD', code: 'java -version\necho %JAVA_HOME%' }],
+          expect: '输出 openjdk version "17.x.x"；JAVA_HOME 指向 JDK 17 安装目录。',
+          links: [
+            { t: '下载 Temurin 17（Adoptium）', u: 'https://adoptium.net/zh-CN/temurin/releases/?version=17', primary: true }
+          ]
+        },
+        {
+          id: 'win-sdk', req: 'req', name: 'Android SDK 34 + Build-Tools', ver: 'API 34 / 34.x',
+          why: '编译 Android 客户端（Kotlin + Jetpack Compose）所需；也可以让 FinalTask-Setup.cmd 自动检测并下载补齐。',
+          steps: [
+            '安装 Android Studio（自带 SDK Manager），或只下载 Android Command line tools。',
+            '在 SDK Manager 中勾选 Android 14.0 (API 34) 的 Platform 与 Build-Tools 34.x，点击 Apply 安装。',
+            '记下 SDK 路径（常见为 C:\\Users\\<用户名>\\AppData\\Local\\Android\\Sdk）。',
+            '在 android-app/local.properties 中写入 sdk.dir=<SDK 路径>（不要提交该文件），或设置环境变量 ANDROID_HOME。'
+          ],
+          cmds: [{ label: 'PowerShell · 检查 SDK 34 是否就位', code: 'dir "$env:LOCALAPPDATA\\Android\\Sdk\\platforms"\ndir "$env:LOCALAPPDATA\\Android\\Sdk\\build-tools"' }],
+          expect: 'platforms 下存在 android-34；build-tools 下存在 34.x 目录。',
+          links: [
+            { t: '下载 Android Studio', u: 'https://developer.android.com/studio', primary: true },
+            { t: '仅下载命令行工具', u: 'https://developer.android.com/studio#command-line-tools-only' }
+          ]
+        },
+        {
+          id: 'win-docker', req: 'opt', name: 'Docker Desktop（可选）', ver: 'Docker + Compose v2',
+          why: '用容器方式运行服务端、打包离线镜像时使用。不安装也能工作：部署平台会自动回退到 Node 直接运行模式。',
+          steps: [
+            '下载并安装 Docker Desktop for Windows，安装完成后重启（如提示）。',
+            '首次启动打开 Docker Desktop，等待引擎状态变为 Running。',
+            '在终端执行 docker --version 与 docker compose version 验证。'
+          ],
+          cmds: [{ label: 'PowerShell / CMD', code: 'docker --version\ndocker compose version' }],
+          expect: '两条命令都能输出版本号；docker compose 为 v2.x。',
+          links: [
+            { t: '下载 Docker Desktop', u: 'https://www.docker.com/products/docker-desktop/', primary: true }
+          ]
+        },
+        {
+          id: 'win-git', req: 'rec', name: 'Git（推荐）', ver: '2.x',
+          why: '拉取 TodayLink 源码并接收后续更新；不装也可以直接下载仓库 ZIP。',
+          steps: [
+            '下载 Git for Windows 安装包，默认选项安装即可。',
+            '打开终端执行 git --version 验证。',
+            '执行 git clone 拉取源码到本地英文路径目录。'
+          ],
+          cmds: [{ label: 'PowerShell / CMD', code: 'git --version\ngit clone https://github.com/forzahorizen/Todaylink.git' }],
+          expect: 'git --version 输出 git version 2.x；克隆后得到 Todaylink 目录。',
+          links: [
+            { t: '下载 Git for Windows', u: 'https://git-scm.com/download/win', primary: true },
+            { t: 'GitHub 仓库', u: 'https://github.com/forzahorizen/Todaylink' }
+          ]
+        },
+        {
+          id: 'win-amap', req: 'opt', name: '高德地图 Key（可选）', ver: 'AMAP_KEY / AMAP_WEB_KEY',
+          why: '需要地图与定位功能时填写；不填则自动构建「无地图 / 无定位权限」轻量包，其余功能不受影响。',
+          steps: [
+            '登录高德开放平台，进入「控制台 → 应用管理 → 我的应用」，创建一个应用。',
+            '添加 Key：服务平台选「Android 平台」，绑定包名 com.todaylink.app 与签名 SHA-1，得到 AMAP_KEY。',
+            '再添加一个 Key：服务平台选「Web 服务」，得到 AMAP_WEB_KEY（用于逆地理编码地址解析）。',
+            '把两个 Key 写入 android-app/local.properties，或构建时用 -PAMAP_KEY=... -PAMAP_WEB_KEY=... 传入。'
+          ],
+          cmds: [{ label: 'android-app/local.properties 示例', code: 'AMAP_KEY=你的Android平台Key\nAMAP_WEB_KEY=你的Web服务Key' }],
+          expect: '两个 Key 的平台类型不能混用；Android Key 必须与包名 + 签名 SHA-1 匹配。',
+          links: [
+            { t: '高德开放平台', u: 'https://lbs.amap.com/', primary: true }
+          ]
+        }
+      ]
+    },
+    linux: {
+      title: '路线 B · Linux 服务器（生产部署）',
+      desc: '适合把服务端部署到云服务器，供 Android 客户端和 https://dfwce.cn 等域名访问。推荐 Ubuntu 22.04+ / Debian 12+，使用 install.sh 一键安装（Docker 优先，Node 兜底）。',
+      items: [
+        {
+          id: 'lx-os', req: 'req', name: 'Linux 服务器与系统基础', ver: 'Ubuntu 22.04+ / Debian 12+',
+          why: '运行 TodayLink 服务端与管理后台。建议 2 核 2G 起、磁盘 ≥ 10GB，并具备 sudo 权限。',
+          steps: [
+            '准备一台云服务器，使用 SSH 登录并确认系统版本。',
+            '在云厂商安全组中放行 22（SSH）、80、443 端口。',
+            '建议在部署前确认系统时区；install.sh 会自动设置为 Asia/Shanghai（失败时回退 /etc/localtime）。'
+          ],
+          cmds: [{ label: 'Bash', code: 'cat /etc/os-release | head -2\ntimedatectl | grep -i "time zone"' }],
+          expect: '系统为 Ubuntu 22.04+ / Debian 12+，具备 sudo 权限。',
+          links: []
+        },
+        {
+          id: 'lx-node', req: 'req', name: 'Node.js 20 / 22 LTS', ver: 'v20.x / v22.x',
+          why: '直接运行模式与部署平台依赖 Node.js；install.sh 在无 Docker 时会用它构建并启动服务端。',
+          steps: [
+            '使用 NodeSource 仓库安装 Node.js 22（Ubuntu / Debian 命令如下）。',
+            '安装完成后执行 node -v 与 npm -v 验证版本。',
+            '国内服务器如访问缓慢，可改用 npmmirror 镜像源安装 npm 依赖。'
+          ],
+          cmds: [{ label: 'Ubuntu / Debian · NodeSource', code: 'curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -\nsudo apt-get install -y nodejs\nnode -v && npm -v' }],
+          expect: 'node -v 输出 v20.x 或 v22.x；npm -v 正常输出版本号。',
+          links: [
+            { t: 'Node.js 官方下载', u: 'https://nodejs.org/zh-cn/download', primary: true }
+          ]
+        },
+        {
+          id: 'lx-docker', req: 'rec', name: 'Docker Engine + Compose v2', ver: 'Compose v2',
+          why: '服务端首选的容器化部署方式：容器名 todaylink-server，数据挂载 server/data，管理后台挂载 admin/。',
+          steps: [
+            '使用官方脚本安装 Docker Engine 与 Compose 插件。',
+            '启动并设置开机自启。',
+            '执行 docker --version 与 docker compose version 验证。'
+          ],
+          cmds: [{ label: 'Ubuntu / Debian · 官方脚本', code: 'curl -fsSL https://get.docker.com | sudo sh\nsudo systemctl enable --now docker\ndocker --version && docker compose version' }],
+          expect: '输出 Docker version 2x.x 与 Docker Compose version v2.x。',
+          links: [
+            { t: 'Docker 安装文档', u: 'https://docs.docker.com/engine/install/', primary: true }
+          ]
+        },
+        {
+          id: 'lx-tools', req: 'req', name: '基础命令行工具', ver: 'curl / tar / openssl / git',
+          why: '部署包的解压、校验和生成、证书生成与源码拉取都依赖这些基础工具。',
+          steps: [
+            '执行 apt-get 安装 curl、tar、openssl、git 与 ca-certificates。',
+            '逐个检查命令是否可用。'
+          ],
+          cmds: [{ label: 'Ubuntu / Debian', code: 'sudo apt-get update\nsudo apt-get install -y curl tar openssl git ca-certificates\ncurl --version | head -1 && tar --version | head -1 && openssl version && git --version' }],
+          expect: '四条命令都能输出版本信息。',
+          links: []
+        },
+        {
+          id: 'lx-nginx', req: 'rec', name: '域名解析 + Nginx + HTTPS 证书', ver: 'Nginx + certbot',
+          why: '把 App API 与管理后台通过 https://dfwce.cn 等域名安全暴露；管理后台 18443 默认只绑定 127.0.0.1。',
+          steps: [
+            '在域名 DNS 控制台添加 A 记录，把域名解析到服务器公网 IP。',
+            '安装 Nginx 与 certbot（python3-certbot-nginx 插件）。',
+            '申请并自动配置 Let\'s Encrypt 证书：certbot --nginx -d 你的域名。',
+            '配置反向代理：/api/ 转发到 http://127.0.0.1:8787；管理后台转发到 https://127.0.0.1:18443（其证书为自签名，需加 proxy_ssl_verify off）。也可以不反代后台，改用 SSH 隧道：ssh -L 18443:127.0.0.1:18443 用户@服务器，再访问 https://127.0.0.1:18443/admin。'
+          ],
+          cmds: [{ label: 'Nginx 关键配置片段', code: 'location /api/ {\n  proxy_pass http://127.0.0.1:8787;\n  proxy_set_header Host $host;\n  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n  proxy_set_header X-Forwarded-Proto $scheme;\n}\nlocation /admin/ {\n  proxy_pass https://127.0.0.1:18443;\n  proxy_ssl_verify off;\n}' }],
+          expect: 'nginx -t 提示 syntax is ok；curl -I https://dfwce.cn 返回 200/301/302；SSH 隧道可打开 https://127.0.0.1:18443/admin。',
+          links: [
+            { t: 'Let\'s Encrypt / certbot', u: 'https://certbot.eff.org/', primary: true }
+          ]
+        },
+        {
+          id: 'lx-fw', req: 'req', name: '防火墙与端口放行', ver: '22 / 80 / 443 / 8787',
+          why: '保证 SSH 可登录、网站可访问、App 能连上服务端；8787 建议经 Nginx 反代后不再直接对外裸露。',
+          steps: [
+            '云服务器安全组放行入方向 22、80、443（如 App 直连则再放行 8787）。',
+            '系统启用 ufw 时放行相同端口。',
+            '部署完成后检查服务健康接口与端口监听情况。'
+          ],
+          cmds: [{ label: 'Bash', code: 'sudo ufw allow 22,80,443/tcp\nsudo ufw status\nss -lntp | grep -E ":(8787|18443)\\b"\ncurl -s http://127.0.0.1:8787/api/health' }],
+          expect: 'ufw 显示 22/80/443 为 ALLOW；8787 健康检查返回包含 status 的 JSON。',
+          links: []
+        }
+      ]
+    },
+    push: {
+      title: '路线 C · 推送台（可选组件）',
+      desc: '只有需要自己上传并发布 APK / HAP 安装包时才部署推送台。它是独立 Node.js 服务，生产环境必须放在带客户端证书校验（mTLS）的 TLS 反向代理之后。',
+      items: [
+        {
+          id: 'push-node', req: 'req', name: 'Node.js 22.5+', ver: '≥ 22.5',
+          why: '推送台服务端与 APK 验签脚本依赖 Node.js 22.5 及以上版本。',
+          steps: [
+            '确认本机或服务器 Node.js 版本不低于 22.5。',
+            '执行 node -v 查看版本；低于 22.5 请先升级。'
+          ],
+          cmds: [{ label: 'Bash / PowerShell', code: 'node -v' }],
+          expect: '输出 v22.5.0 或更高版本。',
+          links: [
+            { t: 'Node.js 下载', u: 'https://nodejs.org/zh-cn/download', primary: true }
+          ]
+        },
+        {
+          id: 'push-tls', req: 'req', name: 'TLS 反向代理与 mTLS 客户端证书', ver: 'Nginx / 网关',
+          why: '推送台用于发布安装包，必须启用 HTTPS 并校验客户端证书；私钥、证书与 allowed.json 不要放进源码目录。',
+          steps: [
+            '准备服务端证书（或由 certbot 签发）与自建 CA 签发的客户端证书。',
+            '在 Nginx 中配置 ssl_verify_client on，并把客户端证书信息转发给推送台。',
+            '把允许发布的设备/账号写入推送台所需的 allowed.json，并妥善保管私钥。'
+          ],
+          cmds: [{ label: 'Nginx 关键配置片段（推送台默认监听 127.0.0.1:18900）', code: 'ssl_client_certificate /etc/nginx/certs/ca.crt;\nssl_verify_client on;\nproxy_pass http://127.0.0.1:18900;' }],
+          expect: 'nginx -t 通过；未携带客户端证书的请求被拒绝（400 / 495）。',
+          links: []
+        },
+        {
+          id: 'push-run', req: 'rec', name: '推送台配置与启动', ver: 'push/.env',
+          why: '配置环境变量、安装依赖并启动推送台服务。',
+          steps: [
+            '进入 push 目录，复制 .env.example 为 .env 并按需修改 PORT（默认 18900）、证书与发布目录。',
+            '执行 npm ci 安装依赖。',
+            '执行 node server.mjs 启动服务，并访问页面确认可打开。'
+          ],
+          cmds: [{ label: 'Bash', code: 'cd push\ncp .env.example .env\nnpm ci\nnode server.mjs' }],
+          expect: '终端打印监听地址，浏览器可打开推送台页面并看到 Android / 鸿蒙发布界面。',
+          links: [
+            { t: 'push/README.md', u: 'https://github.com/forzahorizen/Todaylink/blob/main/push/README.md', primary: true }
+          ]
+        }
+      ]
+    }
+  };
+
+  var TABS = [
+    { key: 'all', label: '全部' },
+    { key: 'win', label: 'Windows 本机' },
+    { key: 'linux', label: 'Linux 服务器' },
+    { key: 'push', label: '推送台（可选）' }
+  ];
+
+  var state = { route: 'all', done: {} };
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          state.done = parsed.done && typeof parsed.done === 'object' ? parsed.done : {};
+          state.route = parsed.route || 'all';
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function allItems() {
+    var out = [];
+    Object.keys(GROUPS).forEach(function (g) { GROUPS[g].items.forEach(function (it) { out.push(it); }); });
+    return out;
+  }
+  function groupItems(g) { return GROUPS[g].items; }
+  function countDone(list) { return list.filter(function (it) { return !!state.done[it.id]; }).length; }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 1900);
+  }
+
+  function copyText(text, btn) {
+    function done() {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = '已复制';
+      btn.classList.add('ok');
+      setTimeout(function () { btn.textContent = old; btn.classList.remove('ok'); }, 1300);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+  function fallbackCopy(text, cb) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); cb(); } catch (e) { toast('复制失败，请手动选择文本'); }
+    document.body.removeChild(ta);
+  }
+
+  var REQ_TAG = { req: ['必需', 'req'], rec: ['推荐', 'rec'], opt: ['可选', 'opt'] };
+
+  function renderCard(it) {
+    var tag = REQ_TAG[it.req] || REQ_TAG.opt;
+    var done = !!state.done[it.id];
+    var html = '';
+    html += '<article class="card' + (done ? ' done' : '') + '" data-id="' + esc(it.id) + '">';
+    html += '<div class="card-head">';
+    html += '<button class="check" type="button" data-toggle="' + esc(it.id) + '" aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="标记 ' + esc(it.name) + ' 已完成">✓</button>';
+    html += '<div class="card-title"><h3>' + esc(it.name) + ' <span class="tag ' + tag[1] + '">' + tag[0] + '</span> <span class="ver">' + esc(it.ver) + '</span></h3>';
+    html += '<p class="why">' + esc(it.why) + '</p></div></div>';
+    html += '<div class="card-body">';
+    if (it.steps && it.steps.length) {
+      html += '<ol class="steps">';
+      it.steps.forEach(function (s) { html += '<li>' + esc(s) + '</li>'; });
+      html += '</ol>';
+    }
+    (it.cmds || []).forEach(function (c) {
+      html += '<div class="cmd"><div class="cmd-head"><span>' + esc(c.label) + '</span><button class="copy" type="button" data-copy="' + esc(c.code) + '">复制</button></div><pre>' + esc(c.code) + '</pre></div>';
+    });
+    if (it.expect) {
+      html += '<p class="expect"><b>预期结果</b><span>' + esc(it.expect) + '</span></p>';
+    }
+    if (it.links && it.links.length) {
+      html += '<div class="links">';
+      it.links.forEach(function (l) {
+        html += '<a class="link-chip' + (l.primary ? ' primary-link' : '') + '" href="' + esc(l.u) + '" target="_blank" rel="noopener">' + esc(l.t) + ' ↗</a>';
+      });
+      html += '</div>';
+    }
+    html += '</div></article>';
+    return html;
+  }
+
+  function render() {
+    // tabs
+    var tabsEl = document.getElementById('routeTabs');
+    var tabsHtml = '';
+    TABS.forEach(function (t) {
+      var list = t.key === 'all' ? allItems() : groupItems(t.key);
+      var active = state.route === t.key;
+      tabsHtml += '<button class="route-tab' + (active ? ' active' : '') + '" type="button" role="tab" aria-selected="' + active + '" data-route="' + t.key + '">' + esc(t.label) + ' <span class="pill">' + countDone(list) + '/' + list.length + '</span></button>';
+    });
+    tabsEl.innerHTML = tabsHtml;
+
+    // description
+    var descEl = document.getElementById('routeDesc');
+    if (state.route === 'all') {
+      descEl.textContent = '三条路线按需选择：只部署服务端看 Linux 路线；在自己电脑上构建 APK / 打包看 Windows 路线；需要发布安装包再看推送台。可随时切换标签，勾选进度互不影响。';
+    } else {
+      descEl.textContent = GROUPS[state.route].desc;
+    }
+
+    // groups + cards
+    var keys = state.route === 'all' ? ['win', 'linux', 'push'] : [state.route];
+    var listEl = document.getElementById('checklist');
+    var html = '';
+    keys.forEach(function (k) {
+      var g = GROUPS[k];
+      var doneN = countDone(g.items);
+      html += '<section class="group" id="group-' + k + '">';
+      html += '<div class="group-head"><h2>' + esc(g.title) + '</h2><p>已完成 ' + doneN + ' / ' + g.items.length + '</p></div>';
+      html += '<div class="cards">';
+      g.items.forEach(function (it) { html += renderCard(it); });
+      html += '</div></section>';
+    });
+    listEl.innerHTML = html;
+
+    updateStats();
+  }
+
+  function updateStats() {
+    var all = allItems();
+    var doneAll = countDone(all);
+    var total = all.length;
+    var pct = total ? Math.round(doneAll / total * 100) : 0;
+
+    document.getElementById('topFill').style.width = pct + '%';
+    document.getElementById('topCount').innerHTML = '已完成 <b>' + doneAll + '</b> / ' + total;
+
+    var C = 2 * Math.PI * 42;
+    var fill = document.getElementById('ringFill');
+    fill.style.strokeDasharray = C.toFixed(1);
+    fill.style.strokeDashoffset = (C * (1 - pct / 100)).toFixed(1);
+    document.getElementById('ringLabel').textContent = pct + '%';
+    document.getElementById('ringSub').textContent = doneAll === 0 ? '还没有开始，先挑一条路线' : (doneAll === total ? '全部前置软件已就绪，可以开始部署了' : '已完成 ' + doneAll + ' 项，还剩 ' + (total - doneAll) + ' 项');
+
+    document.getElementById('statWin').textContent = countDone(groupItems('win')) + '/' + groupItems('win').length;
+    document.getElementById('statLinux').textContent = countDone(groupItems('linux')) + '/' + groupItems('linux').length;
+    document.getElementById('statPush').textContent = countDone(groupItems('push')) + '/' + groupItems('push').length;
+  }
+
+  // events
+  document.addEventListener('click', function (e) {
+    var tab = e.target.closest ? e.target.closest('[data-route]') : null;
+    if (tab) {
+      state.route = tab.getAttribute('data-route');
+      save();
+      render();
+      return;
+    }
+    var toggle = e.target.closest ? e.target.closest('[data-toggle]') : null;
+    if (toggle) {
+      var id = toggle.getAttribute('data-toggle');
+      if (state.done[id]) delete state.done[id]; else state.done[id] = true;
+      save();
+      render();
+      return;
+    }
+    var cp = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (cp) {
+      copyText(cp.getAttribute('data-copy'), cp);
+      return;
+    }
+    var dl = e.target.closest ? e.target.closest('#dlPs, #dlPs2, #dlSh, #dlSh2') : null;
+    if (dl) {
+      var isPs = dl.id.indexOf('Ps') !== -1;
+      downloadFile(isPs ? 'check-env.ps1' : 'check-env.sh', isPs ? psScript() : shScript(), isPs ? 'text/plain' : 'text/x-shellscript');
+      toast(isPs ? '已生成 check-env.ps1' : '已生成 check-env.sh');
+    }
+  });
+
+  function downloadFile(name, content, mime) {
+    var blob = new Blob([content], { type: mime + ';charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function psScript() {
+    return [
+      '\uFEFF# TodayLink 前置环境自检（Windows PowerShell，只读检测，不安装任何软件）',
+      '# 用法：powershell -NoProfile -ExecutionPolicy Bypass -File .\\check-env.ps1',
+      '$ErrorActionPreference = "SilentlyContinue"',
+      '$pass = 0; $fail = 0',
+      'function Ok($name, $detail) { $script:pass++; $detail = ("" + $detail) -replace "\\s+", " "; Write-Host ("[通过] " + $name + "  " + $detail) -ForegroundColor Green }',
+      'function Bad($name, $hint) { $script:fail++; Write-Host ("[缺失] " + $name + "  " + $hint) -ForegroundColor Yellow }',
+      'Write-Host "=== TodayLink 前置环境自检（Windows）===" -ForegroundColor Cyan',
+      '$out = (& cmd /c "node -v" 2>&1 | Out-String).Trim()',
+      'if ($LASTEXITCODE -eq 0 -and $out -match "^v(20|22)\\.") { Ok "Node.js 20/22 LTS" $out } else { Bad "Node.js 20/22 LTS" "请安装 Node.js 22 LTS：https://nodejs.org/zh-cn/download" }',
+      '$out = (& cmd /c "npm -v" 2>&1 | Out-String).Trim()',
+      'if ($LASTEXITCODE -eq 0 -and $out -match "^\\d+\\.") { Ok "npm" $out } else { Bad "npm" "npm 随 Node.js 一起安装，请重装 Node.js" }',
+      '$out = (& cmd /c "java -version" 2>&1 | Out-String).Trim()',
+      'if ($LASTEXITCODE -eq 0 -and $out -match "17\\.") { Ok "JDK 17" (($out -split "`r?`n")[0]) } else { Bad "JDK 17" "请安装 Temurin JDK 17：https://adoptium.net/zh-CN/temurin/releases/?version=17" }',
+      '$sdk = $null',
+      'foreach ($p in @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA "Android\\Sdk"))) { if ($p -and (Test-Path (Join-Path $p "platforms\\android-34"))) { $sdk = $p; break } }',
+      'if ($sdk) { Ok "Android SDK 34" $sdk } else { Bad "Android SDK 34" "未找到 platforms\\android-34，可让 FinalTask-Setup.cmd 自动补齐" }',
+      '$out = (& cmd /c "docker --version" 2>&1 | Out-String).Trim()',
+      'if ($LASTEXITCODE -eq 0 -and $out -match "Docker") { Ok "Docker（可选）" $out } else { Bad "Docker（可选）" "未安装 Docker，可改用 Node 直接运行模式" }',
+      '$out = (& cmd /c "git --version" 2>&1 | Out-String).Trim()',
+      'if ($LASTEXITCODE -eq 0 -and $out -match "git version") { Ok "Git（推荐）" $out } else { Bad "Git（推荐）" "请安装 Git：https://git-scm.com/download/win" }',
+      'Write-Host ""',
+      'Write-Host ("自检完成：通过 " + $pass + " 项，缺失 " + $fail + " 项") -ForegroundColor Cyan',
+      'if ($fail -eq 0) { Write-Host "环境已就绪，可以运行 Deploy-FinalTask.cmd 或 FinalTask-Setup.cmd。" -ForegroundColor Green }',
+      ''
+    ].join('\r\n');
+  }
+
+  function shScript() {
+    return [
+      '#!/usr/bin/env bash',
+      '# TodayLink 前置环境自检（Linux，只读检测，不安装任何软件）',
+      '# 用法：bash check-env.sh',
+      'pass=0; fail=0',
+      'ok()  { pass=$((pass+1)); echo "[通过] $1  $2"; }',
+      'bad() { fail=$((fail+1)); echo "[缺失] $1  $2"; }',
+      'echo "=== TodayLink 前置环境自检（Linux）==="',
+      'if command -v node >/dev/null 2>&1; then',
+      '  v=$(node -v); case "$v" in v20.*|v22.*) ok "Node.js 20/22 LTS" "$v";; *) bad "Node.js 20/22 LTS" "当前 $v，请安装 20 或 22 LTS";; esac',
+      'else bad "Node.js 20/22 LTS" "未安装，参考：curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs"; fi',
+      'if command -v npm >/dev/null 2>&1; then ok "npm" "$(npm -v)"; else bad "npm" "随 Node.js 一起安装"; fi',
+      'if command -v docker >/dev/null 2>&1; then ok "Docker（推荐）" "$(docker --version)"; else bad "Docker（推荐）" "未安装，将回退到 Node 直接运行模式"; fi',
+      'if docker compose version >/dev/null 2>&1; then ok "Docker Compose v2" "$(docker compose version --short 2>/dev/null)"; else bad "Docker Compose v2" "未检测到 compose 插件"; fi',
+      'for t in curl tar openssl git; do if command -v $t >/dev/null 2>&1; then ok "工具 $t" "$(command -v $t)"; else bad "工具 $t" "sudo apt-get install -y $t"; fi; done',
+      'if command -v timedatectl >/dev/null 2>&1; then ok "系统时区" "$(timedatectl show -p Timezone --value 2>/dev/null || echo unknown)（部署要求 Asia/Shanghai，install.sh 会自动设置）"; fi',
+      'if command -v ufw >/dev/null 2>&1; then echo "[信息] 已安装 ufw；请自行执行 sudo ufw status 确认 22/80/443 已放行"; fi',
+      'echo ""',
+      'echo "自检完成：通过 $pass 项，缺失 $fail 项"',
+      'if [ "$fail" -eq 0 ]; then echo "环境已就绪，可以运行 install.sh 部署服务端。"; fi',
+      ''
+    ].join('\n');
+  }
+
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
