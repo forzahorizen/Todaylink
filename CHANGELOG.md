@@ -1,0 +1,111 @@
+# Changelog
+
+## Unreleased — visual deploy platform & Docker/Linux deployment
+
+- Added `deploy/platform/`: zero-dependency local web console (`Deploy-FinalTask.cmd`,
+  `deploy/platform/start.sh`) for environment checks, server configuration and
+  deployment (Docker / direct Node), Android Debug/Release APK builds with
+  automatic signing-key generation, one-click bundling, and generated Linux
+  deploy commands.
+- Added `deploy/linux/install.sh` / `manage.sh` / `docker-compose.bundle.yml`:
+  one-command Linux server deployment with generated secrets, Docker preferred
+  with Node.js fallback, systemd/nohup service management and SSH-tunnel admin
+  guidance.
+- Reworked `server/Dockerfile` into a self-building multi-stage image and
+  updated `server/docker-compose.yml` (healthcheck, admin mount, data volume).
+- Deployment bundles include offline Docker image support, optional APK, full
+  Corresponding Source archive and SHA-256 checksums.
+- Source hygiene: removed remaining real account/phone placeholders, default
+  credentials and machine-specific build paths from scripts/push console.
+- Phone-number login: initial App account can be provisioned from
+  `INITIAL_USER_PHONE` / `INITIAL_USER_PASSWORD` (standard 11-digit phone,
+  seeded on first start when absent, never overwrites an existing password);
+  the deploy platform and `install.sh` generate a standard placeholder phone
+  plus random password; numeric accounts created in admin/register must be
+  standard 11-digit phone numbers. Fixed the admin sidebar bottom account
+  avatar styling (the avatar glyph was overridden by the generic
+  `.admin-card span` rule).
+- Android client now accepts cleartext HTTP as well as HTTPS server addresses
+  (manifest + network security config allow cleartext; `ServerEndpoint` accepts
+  `http://`/`https://` and defaults bare host/IP to `http://`; REST/WebSocket and
+  in-app update checks follow the configured scheme; UI copy updated).
+- Android no-map lite build: when `AMAP_KEY` is empty, Gradle builds a
+  location-free APK automatically via `BuildConfig.HAS_MAP=false`:
+  `src/lite/AndroidManifest.xml` removes all location permissions / GPS feature /
+  AMap metadata (background service becomes `dataSync`), `src/mapNone`
+  provides no-op map/location bridges and a no-op `LocationTracker`, and the
+  `com.amap.api:3dmap` dependency is excluded. Map card, full map screen,
+  trail timeline, location cards/tab, location settings, location permission
+  rows and location consent are not compiled/rendered; first tab becomes
+  「首页」. Providing `AMAP_KEY` builds the full map APK through the same tasks.
+- Timezone unified to Beijing time (`Asia/Shanghai`, UTC+8):
+  - Server imports `server/src/tz.ts` first (forces `process.env.TZ`);
+    `Dockerfile` installs `tzdata` and sets `TZ=Asia/Shanghai`; both compose
+    files pass `TZ`; `install.sh` sets the host timezone via `timedatectl`
+    when possible and writes/pins `TZ=Asia/Shanghai` in `.env`.
+  - Deploy platform pins its own process timezone; admin console clock and
+    last-login display use `Asia/Shanghai` regardless of browser timezone.
+  - Daily-stat / retention date cutoffs now use local Beijing date keys
+    instead of UTC `toISOString().slice(0, 10)`.
+  - `/api/health` now exposes `timezone: "Asia/Shanghai"`; added
+    `server/scripts/timezone-check.mjs` (`npm run test:timezone`) to verify the
+    Dockerfile/compose/install.sh admin/platform/Android chain and runtime
+    offset; Windows one-package setup pins `TZ=Asia/Shanghai` as well. This is
+    a distribution requirement documented in README and docs/CONFIGURATION.md.
+- SMS verification-code login configuration:
+  - Server `readSmsSettings()` reads runtime overrides from `app_config` (`sms.enabled`,
+    `sms.templateCode`, `sms.apiBase`, `sms.validMinutes`, `sms.timeoutMs`) with
+    `.env` fallback; default provider restored to `https://push.spug.cc`.
+  - Admin console「配置中心」gains a 短信验证码登录 card + `/api/admin/sms-config`
+    (reason-audited, validated) so login-by-SMS can be toggled/edited live without
+    restarting; `/api/health` `features.smsLogin` reflects it immediately.
+  - Deploy platform「服务端配置」adds `SMS_ENABLED` / `SMS_TEMPLATE_CODE` /
+    `SMS_API_BASE` / `SMS_VALID_MINUTES`; `install.sh` adds `--sms-enable`,
+    `--sms-disable`, `--sms-template`, `--sms-api-base`, `--sms-valid-minutes`
+    (or env vars) and writes/updates the corresponding `.env` keys.
+- Deploy platform fixes: run npm via `node_modules/npm/bin/npm-cli.js` so Node
+  paths containing spaces work; stop the other server mode before switching
+  Docker ⇄ direct and verify the spawned process is alive before health checks;
+  detect APK signature mismatch on adb install and offer "uninstall old version
+  and install" (`uninstallFirst`).
+
+## Unreleased — one-package installer
+
+- Added `tools/Setup-FinalTask.ps1` and `FinalTask-Setup.cmd`:
+  - checks/fills portable Node 22, JDK 17 and Android SDK 34;
+  - generates a local server configuration with random secrets;
+  - builds the server and Android client in the same package;
+  - starts the server and prints LAN/admin URLs, credentials and APK path.
+- Added start/stop scripts and installer documentation.
+- Server and Android client remain in the same FinalTask source/installer tree.
+
+## 1.6.1 — 2026-11-28
+
+### Android
+
+- Account row in Settings now shows the current account's avatar and opens the
+  personal profile from the whole row (including the chevron).
+- Avatar opens a circular large preview first; the "Change avatar" action is
+  below it.  Avatar selection uses a circular crop viewport with drag/pinch
+  zoom; the result is uploaded as a 256×256 JPEG.
+- Removed the duplicated "About TodayLink" block from the profile screen.
+- Alias input is now visibly styled with a light fill and border; removed the
+  sample alias examples.
+- Home location card shows an "Updated" time.
+- Keep-alive self-healing: a pending heartbeat alarm can be re-armed at its
+  original trigger time without pushing the 3-minute schedule; charging changes
+  and task removal also re-arm the keep-alive chain.
+- In-app release notes for 1.6.1.
+
+### Server 1.5.7
+
+- Shared album library with server-side storage, pair authorization, SHA-256
+  deduplication, two-person delete approval, encrypted album notes, view
+  counters, and real-time events.
+- Chat `album_ref` messages for album references.
+- Existing location/device/usage/chat features remain.
+
+## 1.6.0 — 2026-11-26
+
+- Initial public release of the album library feature and related agent
+  status/reporting fixes.
