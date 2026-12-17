@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  支持 HTTPS 与明文 HTTP：自建/局域网服务端默认以 http://IP:8787 启动，
+  允许在首次连接页直接填写 http:// 地址（公网长期部署仍建议 HTTPS）。
+  trust-anchors 只信任系统 CA —— 用户自己装的证书（抓包工具/公司代理）不会被信任。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
