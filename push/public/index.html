@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TodayLink 推送台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark">TL</span>
+      <div>
+        <h1>TodayLink 推送台</h1>
+        <p>安装包上传 · 版本校验 · 原子发布</p>
+      </div>
+    </div>
+    <div class="cert" id="certBadge">
+      <span class="dot"></span>
+      <div>
+        <b id="certName">正在验证证书…</b>
+        <small id="certFp"></small>
+      </div>
+    </div>
+  </header>
+
+  <nav class="platforms" id="platforms">
+    <button type="button" data-platform="android" class="active">Android</button>
+    <button type="button" data-platform="harmony">鸿蒙</button>
+  </nav>
+
+  <main id="main">
+    <section class="card">
+      <div class="card-head">
+        <h2>当前线上版本</h2>
+        <span class="pill" id="platformPill">Android</span>
+      </div>
+      <div class="current" id="current">
+        <div class="empty">读取中…</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>下一版本</h2>
+        <span class="hint" id="nextHint">按五段式生成，打包时用下面的命令</span>
+      </div>
+      <div class="ver-grid">
+        <label>版本前缀<input id="vPrefix" maxlength="8" placeholder="v" pattern="[A-Za-z]{1,8}"></label>
+        <label>主版本号<input id="vMajor" type="number" min="0" step="1"></label>
+        <label>副版本号<input id="vMinor" type="number" min="0" step="1"></label>
+        <label>修订版本号<input id="vPatch" type="number" min="0" step="1"></label>
+        <label>日期版本号<input id="vDate" maxlength="8" inputmode="numeric" placeholder="20261123"></label>
+      </div>
+      <div class="computed">
+        <div>
+          <span class="label">versionName</span>
+          <code id="vName">—</code>
+        </div>
+        <div>
+          <span class="label">versionCode</span>
+          <code id="vCode">—</code>
+        </div>
+        <div class="bumps">
+          <button type="button" class="ghost" data-bump="patch">修订 +1</button>
+          <button type="button" class="ghost" data-bump="minor">副版本 +1</button>
+          <button type="button" class="ghost" data-bump="major">主版本 +1</button>
+        </div>
+      </div>
+      <div class="cmd">
+        <pre id="buildCmd"></pre>
+        <button type="button" class="ghost" id="copyCmd">复制构建命令</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>上传安装包</h2>
+        <span class="hint" id="uploadHint">只接受 .apk，上限 200 MB</span>
+      </div>
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept=".apk,application/vnd.android.package-archive" hidden>
+        <b id="dropTitle">拖入 APK</b>
+        <span id="dropSub">或点击选择文件</span>
+      </div>
+      <div class="progress" id="progress" hidden>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="progress-meta"><span id="pct">0%</span><span id="speed"></span></div>
+      </div>
+      <div class="result" id="uploadResult" hidden></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>发布</h2>
+        <span class="hint">写入清单，客户端下次检查即可收到</span>
+      </div>
+      <label class="field">
+        <span>更新说明（每行一条，最多 10 条）</span>
+        <textarea id="changelog" rows="4" placeholder="修复…&#10;优化…"></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="overwrite">
+        <span>允许覆盖同名安装包（内容不同时才需要）</span>
+      </label>
+      <button type="button" class="primary" id="publishBtn" disabled>发布到线上</button>
+      <div class="result" id="publishResult" hidden></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>上传日志</h2>
+        <button type="button" class="ghost" id="refreshLogs">刷新</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>证书</th>
+              <th>平台</th>
+              <th>动作</th>
+              <th>版本</th>
+              <th>大小</th>
+              <th>sha256</th>
+              <th>结果</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="8" class="empty">读取中…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>安全告警</h2>
+        <button type="button" class="ghost" id="refreshSecurity">刷新</button>
+      </div>
+      <div id="securityList" class="security">
+        <div class="empty">读取中…</div>
+      </div>
+    </section>
+  </main>
+
+  <div class="lock" id="lockScreen" hidden>
+    <div class="lock-box">
+      <h2>证书已被锁定</h2>
+      <p id="lockReason">检测到证书在另一台设备上使用。</p>
+      <p class="lock-time">解锁时间：<b id="lockUntil">—</b></p>
+      <p class="lock-tip">已向管理员邮箱发送告警。如果这不是你本人操作，请立即吊销并重新签发证书。</p>
+      <button type="button" class="primary" id="retryLock">刷新试试</button>
+    </div>
+  </div>
+
+  <footer>
+    <span>只有持有客户端证书、且设备已绑定的设备能使用这个页面</span>
+    <span id="footState"></span>
+  </footer>
+
+  <script src="/app.js?v=20261124"></script>
+</body>
+</html>
