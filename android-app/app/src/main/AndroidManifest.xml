@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
+
+    <!-- 位置：前台 + 后台 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Doze 下 3 分钟心跳需要精确闹钟；没有该权限时自动退回 setAndAllowWhileIdle -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!--
+        USE_EXACT_ALARM：Android 13+ 对 targetSdk 33+ 的应用默认拒绝 SCHEDULE_EXACT_ALARM，
+        要用户自己去「闹钟和提醒」里开。这个权限是安装即授予的（面向闹钟/日历类应用），
+        本应用属于自用分发，不走 Google Play 审核，用它把「用户忘了开 → 心跳被拖到 9 分钟」
+        这条最常见的失效路径直接掐掉。两条一起声明，旧系统仍走 SCHEDULE_EXACT_ALARM。
+    -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- 网络 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- 聊天语音输入：调系统识别引擎（优先离线），录音不上传服务器 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- 相机：聊天里现场拍一张 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- 应用内更新：下载完安装包后拉起系统安装器（Android 8+ 还需用户在系统里单独授权） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- 使用情况 / 流量统计：特殊权限，需用户在系统设置中授予 -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- 通话统计：受限权限；未授予时报告页显示「未授权」 -->
+    <!-- 计步（TYPE_STEP_COUNTER）。Android 10+ 必须声明并授权，否则传感器一个数都不给，
+         「静止判断靠步数」就退化成只看位移 -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- 健康数据：升包后从系统健康 App 精确回溯「今天 0 点以来」已走步数。
+         走 Health Connect 的细粒度权限，由系统健康 App 统一授权，不属于普通运行时权限 -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <!-- Android 11+ 包可见性：不声明则 resolveActivity/startActivity 解析不到
+         Health Connect 的授权管理页，点「补全今日步数」会静默失败（实测踩过） -->
+    <queries>
+        <package android:name="com.android.healthconnect.controller" />
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!-- 读取应用名 -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:name=".TodayLinkApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${appLabel}"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TodayLink"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="true"
+        tools:targetApi="34">
+        <meta-data
+            android:name="com.amap.api.v2.apikey"
+            android:value="${amapKey}" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.TodayLink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Health Connect 权限用途说明页（Android 14+ 强制要求）。
+
+            没有这个 Activity 时，读取步数会抛：
+              IllegalStateException: Incorrect health permission state, likely because the
+              calling application's manifest does not specify handling
+              android.intent.action.VIEW_PERMISSION_USAGE with
+              android.intent.category.HEALTH_PERMISSIONS
+            表现就是「授权了也读不到数据、HC 应用列表里也没有本应用」。
+            系统授权流程会打开它给用户看用途说明。
+        -->
+        <activity
+            android:name=".HealthPermissionUsageActivity"
+            android:exported="true"
+            android:theme="@style/Theme.TodayLink">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".track.TrackingService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="location" />
+
+        <!-- 应用内更新：安装包放在 cache/update/，必须用 content:// 交给系统安装器 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!--
+            保活第二发动机：JobScheduler 周期任务（15 分钟）。
+            setPersisted(true) 让它跨重启存活，和 AlarmManager 那条互不影响；
+            闹钟被 ROM 悄悄清掉时，靠它把闹钟和服务补回来。
+        -->
+        <service
+            android:name=".track.KeepAliveJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".track.HeartbeatReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".track.ShutdownReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
+                <action android:name="android.intent.action.QUICKBOOT_POWEROFF" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".track.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- 华为/OPPO 的快速开机不走 BOOT_COMPLETED；改时间后 RTC 闹钟会错位 -->
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>
