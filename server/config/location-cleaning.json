@@ -1,0 +1,17 @@
+{
+  "_comment": "定位清洗/空窗规则。改这里即时生效（/api/locations/quality 每次读盘；可用 TL_CLEANING_CONFIG 指定绝对路径）。输出里的 rulesHash 会随本文件内容变化，用于把结论钉在规则版本上。单位：ms / m / m/s。",
+  "version": "1.0.17",
+  "dedupMs": 3000,
+  "dedupDistanceM": 3.0,
+  "accuracyWarnM": 60,
+  "accuracyDropM": 200,
+  "maxSpeedMps": 45,
+  "maxJumpM": 500,
+  "uncertainJumpOnPoorAccuracy": true,
+  "dwellRadiusM": 30,
+  "dwellMinMs": 60000,
+  "gapWarnMs": 120000,
+  "gapLostMs": 300000,
+  "minPointsForSensorUnknown": 10,
+  "markMissing": true
+}
