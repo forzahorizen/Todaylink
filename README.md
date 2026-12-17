@@ -185,6 +185,7 @@ configuration are included.  See `push/README.md`.
 
 ## Documentation
 
+- [`docs/PREREQUISITES.md`](docs/PREREQUISITES.md) — 前置软件安装操作文档（Windows / Linux / 推送台，含自检脚本与报错速查）
 - [`docs/prerequisite-guide.html`](docs/prerequisite-guide.html) — interactive prerequisite software setup guide (Windows / Linux / push console)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - [`deploy/README.md`](deploy/README.md) — visual deploy console & packaging
