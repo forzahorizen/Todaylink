@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!--
+      底部 tab「聊天」图标：气泡 + 左下小尾巴。
+
+      改过两版：
+      1) 原来用 Icons.Filled.Send（纸飞机），和聊天页右下角的发送按钮是同一个图形，
+         同一屏出现两次、含义还相反（一个是「去聊天」，一个是「发出去」）。
+      2) 上一版直接搬了 Material 的 chat 路径（气泡 20x16 + 4dp 尾巴），
+         实测在 20dp 下尾巴被气泡本体吃掉，渲染出来就是一个实心圆角方块，
+         和「位置」的定位针、「设置」的齿轮完全不像一家人。
+      这一版把气泡压扁到 13dp 高、尾巴拉长到 5dp 并做在左下角，
+      小尺寸下轮廓仍然明确是「气泡」。
+    -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M20.5,3.5H3.5A1.5,1.5 0 0 0 2,5v8.5A1.5,1.5 0 0 0 3.5,15H6v4.6c0,0.42 0.5,0.64 0.8,0.34L11.9,15h8.6a1.5,1.5 0 0 0 1.5,-1.5V5a1.5,1.5 0 0 0 -1.5,-1.5z" />
+</vector>
