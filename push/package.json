@@ -1,0 +1,13 @@
+{
+  "name": "todaylink-push",
+  "version": "1.1.1",
+  "private": true,
+  "type": "module",
+  "description": "TodayLink 推送台：mTLS 保护的安装包上传与发布页",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "adbkit-apkreader": "^3.2.0"
+  }
+}
