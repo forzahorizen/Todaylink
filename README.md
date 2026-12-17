@@ -1,9 +1,15 @@
-# FinalTask
+# TodayLink
 
-**FinalTask** is the AGPL-3.0-only source release of **TodayLink**, a
-two-person / family safety and shared-life app.  It contains the Android
+**TodayLink** is a two-person / family safety and shared-life app.  This
+repository is its AGPL-3.0-only source release and contains the Android
 client, the Node.js backend, the admin web console and the package-publishing
 console.
+
+> **About the name:** some scripts, bundles and identifiers still use the
+> historical codename **FinalTask** (for example `Deploy-FinalTask.cmd`,
+> `FinalTask-Setup.cmd`, `tools/Setup-FinalTask.ps1` and
+> `FinalTask-Deploy-<ver>-<stamp>.tar.gz`).  Those file names are kept for
+> compatibility; the project name is TodayLink.
 
 > This is a clean source snapshot. Production credentials, signing keys,
 > private PKI material, runtime databases, uploaded files, build artifacts,
@@ -24,7 +30,7 @@ console.
 
 ## License
 
-Copyright (C) 2026 FinalTask (TodayLink) Contributors.
+Copyright (C) 2026 TodayLink Contributors.
 
 This project is free software: you can redistribute it and/or modify it under
 the terms of the **GNU Affero General Public License, version 3 only
@@ -110,9 +116,8 @@ missing and automatically runs the full setup instead of failing.  For a
 normal first run use `FinalTask-Setup.cmd` (or `FinalTask-Setup.exe`).
 
 See [`tools/README.md`](tools/README.md) for modes and options.  The installer
-is intended for local/LAN use in its default mode; for public production use
-HTTPS (reverse proxy or TLS configuration) is still recommended for public
-production use.  Both debug and release APKs accept `http://` and `https://`
+is intended for local/LAN use in its default mode; for public production use,
+HTTPS (reverse proxy or TLS configuration) is still recommended.  Both debug and release APKs accept `http://` and `https://`
 server addresses (bare host/IP defaults to `http://`); the debug APK is built by
 default for local HTTP/LAN setup.
 
