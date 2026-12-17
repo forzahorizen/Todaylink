@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用内更新的安装包目录：cacheDir/update/ 下只读给系统安装器 -->
+<!-- 聊天拍照：相机往 cacheDir/camera/ 写一张原图，再用 content:// 交给它 -->
+<paths>
+    <cache-path
+        name="update"
+        path="update/" />
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>
