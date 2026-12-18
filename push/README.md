@@ -58,4 +58,5 @@ node push/cli.mjs release --build --dry-run --tls-dir push-tls
   同一台机器上 CLI 与浏览器共用同一张证书时，把浏览器 `localStorage` 的 `tl_push_device` 值传给 `--device-id` 即可；
   若已在别的设备绑定过，需要清理 `push-data/data/upload.db` 中的 `cert_devices` 行后重试。
 - 发布由服务端再次校验：包名、版本号必须大于线上、版本名格式、APK v2 签名证书必须匹配服务端 `APK_SIGNER_SHA256`（未配置会拒收）。
+- 证书：自签服务器用 `--ca`（或 `--tls-dir` 里的 `ca.crt`）校验服务端证书；Let's Encrypt 等公网受信证书可省略 `--ca`（用系统 CA），客户端证书/私钥仍需 `--cert` / `--key` 指定。
 - 服务端（部署包）里只带 `push/`，没有 `android-app/`；`--build` 请在带 Android 工程的源码目录使用，或直接用 `--file` 上传服务器上的已构建包。

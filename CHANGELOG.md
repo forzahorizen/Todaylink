@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.2 — 2026-12-18
+
+### Android
+
+- Location-free lite build: when no AMap key is configured, Gradle builds a
+  location-free APK (`BuildConfig.HAS_MAP=false`): `src/lite/AndroidManifest.xml`
+  declares no location permissions, `src/mapNone` provides no-op map/location
+  bridges, the AMap SDK is excluded, and map/location screens, cards and
+  permissions are not rendered.
+- Movement distance: the lite build counts steps on-device (`TYPE_STEP_COUNTER`
+  + Health Connect) and uploads only daily step/distance aggregates to
+  `POST /api/movement/daily`; no location points are recorded or transmitted.
+- Server addresses accept both `http://` and `https://` (bare host/IP defaults
+  to HTTP; REST, WebSocket and update checks follow the configured scheme).
+- In-app release notes for 1.6.2.
+
+### Server 1.5.7
+
+- `movement_daily` table, `POST /api/movement/daily` daily aggregate endpoint,
+  report overview movement summary for paired users with usage consent, and
+  retention/admin cleanup coverage.
+- Forced `Asia/Shanghai` timezone (`/api/health` exposes `timezone`).
+- Runtime-editable SMS login configuration in admin; initial phone account
+  provisioning; standard 11-digit phone validation.
+
 ## Unreleased — push console one-click deployment (mTLS/Docker) & CLI
 
 - `install.sh --push` deploys the optional push console (`push/`) end to end:
@@ -18,7 +43,10 @@
   `release [--build]` use the same mTLS certificate to fetch the next version,
   optionally run Gradle, upload, verify and publish in one command; supports
   `--channel`, `--dry-run`, `--overwrite`, `--changelog-file` and a persisted
-  device id (`--device-id` for sharing the browser binding).
+  device id (`--device-id` for sharing the browser binding). `--ca` is optional
+  for publicly trusted server certificates (system CAs); explicit `--ca` remains
+  for self-signed servers, and server-certificate errors are reported separately
+  from client-certificate rejections.
 - Deployment docs/UI now state the supported topology: run the backend on a
   Linux server (Docker or systemd via the deployment bundle); the local
   one-package setup is for evaluation, development and LAN use.

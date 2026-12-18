@@ -70,6 +70,18 @@ private fun versionFamily(v: String): String {
 /** 严格按版本号降序排列：高版本在最上面 */
 private val RELEASES = listOf(
     Release(
+        version = "v1.6.2.20261218",
+        date = "2026-12-18",
+        title = "无地图轻量版与本地计步",
+        summary = "没配置高德地图 Key 时自动构建无地图轻量包：不申请定位权限、不含地图与定位页面；移动距离改由本机计步计算，只上报每日步数与距离汇总，不记录也不上传位置。",
+        notes = listOf(
+            ReleaseNote("新增", "无地图轻量包：不声明任何定位权限、不含地图/定位页面与高德 SDK"),
+            ReleaseNote("新增", "移动距离：本机计步（系统计步器 + Health Connect）本地计算，每天只上报步数与距离汇总，不记录也不上传位置"),
+            ReleaseNote("修改", "服务器地址同时支持 http:// 与 https://，裸 IP/域名默认 http；REST、WebSocket 与更新检查跟随所选协议"),
+            ReleaseNote("优化", "轻量模式下首页与报告页只展示步数与移动距离，不显示定位卡片与行程/停留"),
+        ),
+    ),
+    Release(
         version = "v1.6.1.20261128",
         date = "2026-11-28",
         title = "账号入口与个人主页",

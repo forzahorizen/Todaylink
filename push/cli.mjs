@@ -44,7 +44,7 @@ TodayLink 推送台命令行（mTLS 客户端证书）
   -s, --server <url>        推送台地址（默认 env PUSH_SERVER 或 https://127.0.0.1:19443）
   --tls-dir <dir>           mTLS 证书目录，内含 ca.crt / client.crt / client.key
                             （默认 env PUSH_TLS_DIR，或 <仓库根>/push-tls）
-  --ca <pem>                CA 证书（覆盖 tls-dir 的 ca.crt；env PUSH_CA）
+  --ca <pem>                CA 证书（覆盖 tls-dir 的 ca.crt；自签服务器需指定，公网受信证书可省略，env PUSH_CA）
   --cert <pem>              客户端证书（env PUSH_CERT）
   --key <pem>               客户端私钥（env PUSH_KEY）
   -p, --platform <name>     android（默认）| harmony
@@ -147,22 +147,32 @@ function resolveConfig(opts) {
   if (!['release', 'debug'].includes(channel)) throw new Error('--channel 只能是 release 或 debug');
 
   const tlsDir = opts.tlsDir || process.env.PUSH_TLS_DIR || path.join(ROOT, 'push-tls');
-  const caPath = opts.ca || process.env.PUSH_CA || path.join(tlsDir, 'ca.crt');
+  const explicitCa = opts.ca || process.env.PUSH_CA || '';
+  const caPath = explicitCa || path.join(tlsDir, 'ca.crt');
   const certPath = opts.cert || process.env.PUSH_CERT || path.join(tlsDir, 'client.crt');
   const keyPath = opts.key || process.env.PUSH_KEY || path.join(tlsDir, 'client.key');
 
   let tls = null;
   if (parsed.protocol === 'https:') {
-    for (const [label, p] of [['CA 证书', caPath], ['客户端证书', certPath], ['客户端私钥', keyPath]]) {
+    for (const [label, p] of [['客户端证书', certPath], ['客户端私钥', keyPath]]) {
       if (!fs.existsSync(p)) {
         throw new Error(
           `找不到${label}：${p}\n` +
-          '请用 --tls-dir <目录>（内含 ca.crt / client.crt / client.key）或 --ca/--cert/--key 指定；' +
+          '请用 --tls-dir <目录>（内含 ca.crt / client.crt / client.key）或 --cert/--key 指定；' +
           '证书由 install.sh --push 生成在 push-tls/。',
         );
       }
     }
-    tls = { ca: fs.readFileSync(caPath), cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) };
+    let ca = null;
+    if (explicitCa) {
+      if (!fs.existsSync(caPath)) {
+        throw new Error(`找不到 CA 证书：${caPath}（--ca 需指向服务端证书的 CA；公网受信证书可省略 --ca）`);
+      }
+      ca = fs.readFileSync(caPath);
+    } else if (fs.existsSync(caPath)) {
+      ca = fs.readFileSync(caPath);
+    }
+    tls = { ca, cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) };
   }
 
   const deviceId = resolveDeviceId(opts.deviceId || process.env.PUSH_DEVICE_ID);
@@ -199,11 +209,13 @@ function friendlyNetError(err) {
   if (code === 'ECONNREFUSED') return '连不上推送台（连接被拒绝）：确认地址/端口正确且服务已启动';
   if (code === 'ENOTFOUND') return '找不到主机：检查 --server 地址';
   if (code === 'DEPTH_ZERO_SELF_SIGNED_CERT' || code === 'SELF_SIGNED_CERT_IN_CHAIN'
-    || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
-    return `TLS 校验失败（${code}）：确认 --ca 是该推送台服务端证书的 CA；自签证书 SAN 需包含当前主机（localhost/127.0.0.1/push.example.com）`;
+    || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'
+    || code === 'CERT_UNTRUSTED' || code === 'ERR_TLS_CERT_ALTNAME_INVALID') {
+    return `TLS 校验失败（${code}）：自签服务器请把 --ca 指向签发服务端证书的 CA；公网受信证书可省略 --ca（用系统 CA）`;
   }
-  if (code === 'ERR_SSL_TLSV1_ALERT_UNKNOWN_CA' || /certificate/i.test(String(err.message))) {
-    return `TLS 客户端证书未被接受（${err.message}）：确认 --cert/--key 是 push-tls 里的客户端证书`;
+  if (code === 'ERR_SSL_TLSV1_ALERT_UNKNOWN_CA' || code === 'ERR_SSL_TLSV1_ALERT_CERTIFICATE_UNKNOWN'
+    || /alert|client certificate/i.test(String(err.message))) {
+    return `TLS 客户端证书未被接受（${err.message}）：确认 --cert/--key 是该推送台白名单里的客户端证书`;
   }
   if (code === 'ECONNRESET') return '连接被重置：可能客户端证书未通过 nginx mTLS 校验或上传超时';
   return err.message || String(err);
@@ -217,7 +229,7 @@ function makeClient(cfg, opts) {
     const mod = u.protocol === 'https:' ? https : http;
     const reqOpts = { method, headers, timeout: timeoutMs };
     if (u.protocol === 'https:' && cfg.tls) {
-      reqOpts.ca = cfg.tls.ca;
+      if (cfg.tls.ca) reqOpts.ca = cfg.tls.ca;
       reqOpts.cert = cfg.tls.cert;
       reqOpts.key = cfg.tls.key;
       reqOpts.rejectUnauthorized = !opts.insecure;
