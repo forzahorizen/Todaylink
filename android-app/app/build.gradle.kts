@@ -29,9 +29,30 @@ fun propOrLocal(name: String): String =
 
 val amapKey = propOrLocal("AMAP_KEY")
 val amapWebKey = propOrLocal("AMAP_WEB_KEY")
-// 只要没填 Android 地图 Key，就构建「无地图/无定位」轻量包：
-// 不声明定位权限、不编地图/定位界面、不引入 AMap SDK。
-val hasMap = amapKey.isNotBlank()
+// 地图构建模式（-PMAP_MODE=auto|full|lite）：
+//   auto  默认：配置了 AMAP_KEY 就构建完整地图包；没有 Key 才走无地图轻量包。
+//   full  显式要求完整地图包；没有 AMAP_KEY 直接报错，不会静默降级。
+//   lite  显式轻量化：即使配置了 AMAP_KEY，也不打包地图 SDK、不申请定位权限。
+// 部署平台会在构建前用高德 REST 接口校验 Key 的平台与可调用性，再决定传入的 MAP_MODE。
+val requestedMapMode = ((project.findProperty("MAP_MODE") as String?) ?: "").trim().lowercase()
+val mapMode = when (requestedMapMode) {
+    "", "auto" -> if (amapKey.isNotBlank()) "full" else "lite"
+    "full", "lite" -> requestedMapMode
+    else -> throw GradleException("MAP_MODE 只能是 auto / full / lite，当前为：$requestedMapMode")
+}
+if (mapMode == "full" && amapKey.isBlank()) {
+    throw GradleException("MAP_MODE=full 需要提供 AMAP_KEY（local.properties 或 -PAMAP_KEY=...）；如需无地图包请显式使用 -PMAP_MODE=lite")
+}
+val hasMap = mapMode == "full"
+// 轻量包不把 Key 写进 BuildConfig / 清单；切回全量时重新读取本机 Key。
+val buildAmapKey = if (hasMap) amapKey else ""
+val buildAmapWebKey = if (hasMap) amapWebKey else ""
+if (mapMode == "lite" && amapKey.isNotBlank()) {
+    logger.lifecycle("MAP_MODE=lite：已检测到 AMAP_KEY，但按轻量化构建，不打包地图 SDK / 不申请定位")
+}
+if (hasMap && amapWebKey.isBlank()) {
+    logger.warn("AMAP_KEY 已配置，但 AMAP_WEB_KEY 为空：地图可用，逆地理地址解析不可用")
+}
 
 android {
     namespace = "com.todaylink.app"
@@ -75,12 +96,13 @@ android {
         //   AMAP_WEB_KEY → 服务平台选「Web 服务」，给 AddressResolver 的 restapi 逆地理编码用
         // 拿 Android 的 Key 去调 restapi.amap.com 会返回 USERKEY_PLAT_NOMATCH，
         // 表现就是地址永远解析不出来、界面只能退化显示经纬度。
-        // 高德 Key：未配置时走「无地图轻量构建」，AMAP_KEY / AMAP_WEB_KEY 均为空，HAS_MAP=false。
-        manifestPlaceholders["amapKey"] = amapKey
-        buildConfigField("String", "AMAP_KEY", "\"$amapKey\"")
-        buildConfigField("String", "AMAP_WEB_KEY", "\"$amapWebKey\"")
-        // 构建期能力开关：false = 无地图 Key，不包含定位权限 / 地图 UI / 定位采集 / AMap SDK
+        // 构建期能力开关：full = 完整地图包（含定位权限 / 地图 UI / 定位采集 / AMap SDK）；
+        // lite = 无地图轻量包（不包含上述能力）。
+        manifestPlaceholders["amapKey"] = buildAmapKey
+        buildConfigField("String", "AMAP_KEY", "\"$buildAmapKey\"")
+        buildConfigField("String", "AMAP_WEB_KEY", "\"$buildAmapWebKey\"")
         buildConfigField("boolean", "HAS_MAP", hasMap.toString())
+        buildConfigField("String", "MAP_MODE", "\"$mapMode\"")
         /*
          * 1.5.0：安装包里不再内置任何服务器地址。
          *
@@ -131,9 +153,9 @@ android {
 
     /*
      * 构建期分流（单 variant，无 flavor，输出路径不变）：
-     * - 填了 AMAP_KEY：src/mapFull（地图界面 + 真实 LocationTracker）+ 主清单（含定位权限）
-     * - 未填 AMAP_KEY：src/mapNone（空实现 + 无定位 LocationTracker）+ src/lite 清单（无定位权限）
-     * 传入 -PAMAP_KEY=... 时 Gradle 会按新配置重新编译对应源码集。
+     * - MAP_MODE=full（有 AMAP_KEY，或显式指定）：src/mapFull（地图界面 + 真实 LocationTracker）+ 主清单（含定位权限）
+     * - MAP_MODE=lite（未填 Key，或显式轻量化）：src/mapNone（空实现 + 无定位 LocationTracker）+ src/lite 清单（无定位权限）
+     * 传入 -PMAP_MODE=... / -PAMAP_KEY=... 时 Gradle 会按新配置重新编译对应源码集。
      */
     sourceSets {
         getByName("main") {

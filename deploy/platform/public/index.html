@@ -296,8 +296,18 @@
             <small id="and-variant-hint">Debug 包允许 HTTP 明文连接，适合局域网自用与测试。</small>
           </div>
 
+          <div class="field">
+            <span>地图构建方式</span>
+            <div class="segmented" id="and-map-mode">
+              <button type="button" class="seg-btn active" data-map-mode="auto">自动</button>
+              <button type="button" class="seg-btn" data-map-mode="full">全量展示</button>
+              <button type="button" class="seg-btn" data-map-mode="lite">轻量化</button>
+            </div>
+            <small id="and-map-mode-hint">自动：检测到可调用的高德 Key 时构建完整地图包，否则构建无地图轻量包。</small>
+          </div>
+
           <details class="details">
-            <summary>高德地图 Key（可选，留空则构建无地图轻量包）</summary>
+            <summary>高德地图 Key（填写并校验可调用后可全量展示，也可选择轻量化）</summary>
             <div class="form-grid tight">
               <label class="field">
                 <span>高德地图 Android SDK Key（AMAP_KEY）</span>
@@ -308,7 +318,7 @@
                 <input id="and-amap-web-key" type="text" placeholder="高德开放平台「Web 服务」Key，用于逆地理编码（地址解析）" autocomplete="off" />
               </label>
             </div>
-            <p class="mini-note"><b>地图能力需要使用高德地图（AMap）Key，请到高德开放平台 lbs.amap.com 自行申请。</b>「Android SDK Key」需选择 Android 平台并绑定包名与签名 SHA-1；「Web 服务 Key」用于逆地理编码，二者不能混用。未填写高德 Android SDK Key 时自动构建<b>无地图轻量包</b>：不声明任何定位权限、不打包高德 SDK、不记录定位；移动距离/步数仍由本机计步传感器本地计算后上报。填写后构建完整地图包。高德 SDK 为独立第三方组件，需遵守高德开放平台条款。</p>
+            <p class="mini-note"><b>地图能力需要使用高德地图（AMap）Key，请到高德开放平台 lbs.amap.com 自行申请。</b>「Android SDK Key」需选择 Android 平台并绑定包名与签名 SHA-1；「Web 服务 Key」用于逆地理编码，二者不能混用。构建前会用高德接口校验 Key 的平台与可调用性：Key 有效且服务可调用时默认构建<b>完整地图包</b>；即使已填写 Key，也可以手动选择<b>轻量化</b>构建（不打包高德 SDK、不申请定位权限）。未填写或 Key 校验不通过时自动构建无地图轻量包，地图代码始终保留，修正 Key 后可随时重新构建完整包。高德 SDK 为独立第三方组件，需遵守高德开放平台条款。</p>
           </details>
 
           <details class="details">

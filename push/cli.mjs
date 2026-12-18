@@ -53,7 +53,9 @@ TodayLink 推送台命令行（mTLS 客户端证书）
                             或 ~/.todaylink-push/device-id，首次自动生成并复用）
   --build                   Android 先构建：gradlew assembleRelease -PVERSION_CODE=… -PVERSION_NAME=…
   --build-dir <dir>         Android 工程目录（默认 <仓库根>/android-app）
-  --build-cmd <cmd>         自定义构建命令（可用 {versionCode} {versionName} 占位符）
+  --map-mode <mode>         地图构建方式 auto（默认）| full（完整地图包，无 Key 报错）| lite（无地图轻量包）；
+                            也支持 env PUSH_MAP_MODE
+  --build-cmd <cmd>         自定义构建命令（可用 {versionCode} {versionName} {mapMode} 占位符）
   -f, --file <path>         安装包路径（不给 --build 时必填；--build 时默认取 Gradle 输出）
   -m, --message <text>      更新说明，可重复；也可用 --changelog-file <文件>（每行一条）
   --overwrite               同名安装包内容不同时允许覆盖
@@ -82,7 +84,7 @@ function parseArgv(argv) {
   const opts = { messages: [], positional: [] };
   const valueOpts = new Set([
     'server', 'tls-dir', 'ca', 'cert', 'key', 'platform', 'channel', 'device-id',
-    'build-dir', 'build-cmd', 'file', 'message', 'changelog-file', 'origin', 'timeout',
+    'build-dir', 'build-cmd', 'map-mode', 'file', 'message', 'changelog-file', 'origin', 'timeout',
   ]);
   const boolOpts = new Set(['build', 'overwrite', 'insecure', 'dry-run', 'help']);
   const alias = { s: 'server', p: 'platform', f: 'file', m: 'message', h: 'help' };
@@ -145,6 +147,8 @@ function resolveConfig(opts) {
   if (!['android', 'harmony'].includes(platform)) throw new Error('--platform 只能是 android 或 harmony');
   const channel = String(opts.channel || 'release').toLowerCase();
   if (!['release', 'debug'].includes(channel)) throw new Error('--channel 只能是 release 或 debug');
+  const mapMode = String(opts.mapMode || process.env.PUSH_MAP_MODE || 'auto').toLowerCase();
+  if (!['auto', 'full', 'lite'].includes(mapMode)) throw new Error('--map-mode 只能是 auto / full / lite');
 
   const tlsDir = opts.tlsDir || process.env.PUSH_TLS_DIR || path.join(ROOT, 'push-tls');
   const explicitCa = opts.ca || process.env.PUSH_CA || '';
@@ -177,7 +181,7 @@ function resolveConfig(opts) {
 
   const deviceId = resolveDeviceId(opts.deviceId || process.env.PUSH_DEVICE_ID);
   const timeoutSec = Math.max(10, Number(opts.timeout || 300) || 300);
-  return { serverUrl, origin, platform, channel, tls, deviceId, timeoutMs: timeoutSec * 1000 };
+  return { serverUrl, origin, platform, channel, mapMode, tls, deviceId, timeoutMs: timeoutSec * 1000 };
 }
 
 function resolveDeviceId(raw) {
@@ -315,11 +319,12 @@ async function cmdRelease(cfg, opts) {
       } else if (opts.buildCmd) {
         const cmd = String(opts.buildCmd)
           .replaceAll('{versionCode}', String(next.versionCode ?? ''))
-          .replaceAll('{versionName}', String(next.versionName ?? ''));
+          .replaceAll('{versionName}', String(next.versionName ?? ''))
+          .replaceAll('{mapMode}', cfg.mapMode);
         console.log(`  - 构建：${cmd}（cwd=${buildDir}）`);
       } else {
         const g = IS_WIN ? 'gradlew.bat' : './gradlew';
-        console.log(`  - 构建：cd "${buildDir}" && ${g} ${task} -PVERSION_CODE=${next.versionCode} -PVERSION_NAME=${next.versionName}`);
+        console.log(`  - 构建：cd "${buildDir}" && ${g} ${task} -PVERSION_CODE=${next.versionCode} -PVERSION_NAME=${next.versionName} -PMAP_MODE=${cfg.mapMode}`);
       }
     }
     console.log(`  - 上传：${opts.build ? (inputFile || defaultApk) : (inputFile || '（缺少 --file）')}`);
@@ -335,14 +340,15 @@ async function cmdRelease(cfg, opts) {
     if (opts.buildCmd) {
       const cmd = String(opts.buildCmd)
         .replaceAll('{versionCode}', String(next.versionCode ?? ''))
-        .replaceAll('{versionName}', String(next.versionName ?? ''));
+        .replaceAll('{versionName}', String(next.versionName ?? ''))
+        .replaceAll('{mapMode}', cfg.mapMode);
       console.log(`\n▶ 构建（自定义命令）：${cmd}`);
       const r = spawnSync(cmd, { cwd: buildDir, stdio: 'inherit', shell: true, env: process.env });
       if (r.error) throw new Error(`构建命令启动失败：${r.error.message}`);
       if (r.status !== 0) throw new Error(`构建命令失败（退出码 ${r.status ?? 'signal'}）`);
     } else {
       const gradle = IS_WIN ? 'gradlew.bat' : './gradlew';
-      const args = [task, `-PVERSION_CODE=${next.versionCode}`, `-PVERSION_NAME=${next.versionName}`];
+      const args = [task, `-PVERSION_CODE=${next.versionCode}`, `-PVERSION_NAME=${next.versionName}`, `-PMAP_MODE=${cfg.mapMode}`];
       console.log(`\n▶ 构建：cd "${buildDir}" && ${gradle} ${args.join(' ')}`);
       if (!fs.existsSync(buildDir)) throw new Error(`找不到 Android 工程目录：${buildDir}（用 --build-dir 指定）`);
       const r = spawnSync(gradle, args, { cwd: buildDir, stdio: 'inherit', shell: IS_WIN, env: process.env });

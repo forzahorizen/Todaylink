@@ -50,18 +50,42 @@ bound to different service platforms:
 Provide them in `local.properties` or with
 `-PAMAP_KEY=... -PAMAP_WEB_KEY=...`.  No key is included in this repository;
 AMap is a proprietary third-party SDK and requires accepting AMap's terms.
-The key is never required to build.
+The Android source always contains the complete map/location implementation;
+the build mode only decides whether that implementation is packaged.
 
-**Build behavior depends on `AMAP_KEY` (高德地图 Android SDK Key):**
+**Map build mode: `-PMAP_MODE=auto|full|lite` (default `auto`)**
 
-| `AMAP_KEY` | What gets built |
+| Mode | Behavior |
 |---|---|
-| **empty / not set** | **No-map lite APK**: uses `app/src/lite/AndroidManifest.xml` (no `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` / `ACCESS_BACKGROUND_LOCATION` / `FOREGROUND_SERVICE_LOCATION`, no GPS `uses-feature`, no AMap `apikey` metadata), `app/src/mapNone` (no-op map/location bridges + no-op `LocationTracker`), and **does not depend on `com.amap.api:3dmap`**. Map card, full map screen, trail timeline, location card, location settings and location tab/page are not rendered or compiled; the first tab becomes 「首页」. Background service still handles device status/usage/heartbeat/chat push using foreground type `dataSync`, and movement distance/steps are computed locally from the step-counter sensor (no coordinates recorded) and uploaded as a daily movement summary. |
-| **non-empty** | Full map APK: `app/src/mapFull` (AMap map UI, trail timeline, real `LocationTracker`) + main manifest with location permissions + `com.amap.api:3dmap:10.0.600`. Same `assembleDebug` / `assembleRelease` tasks and APK output paths as before. |
+| `auto` | If `AMAP_KEY` is present, build the **full map APK**; if it is empty, build the **no-map lite APK**. |
+| `full` | Require `AMAP_KEY`; build `app/src/mapFull` (AMap map UI, trail timeline, real `LocationTracker`) + main manifest with location permissions + `com.amap.api:3dmap:10.0.600`. Missing key fails the build instead of silently downgrading. |
+| `lite` | Explicit lightweight build: **even when `AMAP_KEY` is configured**, do not package the AMap SDK or location permissions. This is the "轻量化" choice. |
 
-Switching between the two modes only requires changing `AMAP_KEY` and rebuilding;
-no flavors are used. The Gradle build emits `BuildConfig.HAS_MAP` (boolean) so
-UI and runtime paths follow the same switch. Verify a lite APK with:
+The lite variant uses `app/src/lite/AndroidManifest.xml` (no
+`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` / `ACCESS_BACKGROUND_LOCATION` /
+`FOREGROUND_SERVICE_LOCATION`, no GPS `uses-feature`, no AMap `apikey` metadata),
+`app/src/mapNone` (no-op map/location bridges + no-op `LocationTracker`), and
+**does not depend on `com.amap.api:3dmap`**. Map card, full map screen, trail
+timeline, location card, location settings and location tab/page are not
+rendered or compiled; the first tab becomes 「首页」. Background service still
+handles device status/usage/heartbeat/chat push using foreground type
+`dataSync`, and movement distance/steps are computed locally from the
+step-counter sensor (no coordinates recorded) and uploaded as a daily movement
+summary.
+
+The Gradle build emits `BuildConfig.HAS_MAP` (boolean) and
+`BuildConfig.MAP_MODE` (string) so UI and runtime paths follow the same switch.
+The deploy platform additionally **validates the keys before building** by
+probing the AMap REST endpoint: an Android-platform `AMAP_KEY` is confirmed by
+the expected `USERKEY_PLAT_NOMATCH` response (a Web key used as `AMAP_KEY` is
+rejected), and `AMAP_WEB_KEY` must return a successful reverse-geocode
+response. `auto` uses the validated result (falling back to lite when the key
+is missing or invalid); `full` fails with a clear error instead of falling
+back; `lite` builds lightweight even with a valid key. This is why the deploy
+platform preserves both keys and offers the "自动 / 全量展示 / 轻量化" choice.
+
+Switch modes with `-PMAP_MODE=...` and rebuild; no flavors are used. Verify a
+lite APK with:
 
 ```bash
 # should print nothing for LOCATION permissions / foregroundServiceType location

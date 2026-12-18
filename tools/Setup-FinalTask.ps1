@@ -30,6 +30,8 @@ param(
     [string]$AndroidSdkDir = '',
     [string]$AmapKey = '',
     [string]$AmapWebKey = '',
+    [ValidateSet('auto', 'full', 'lite')]
+    [string]$MapMode = 'auto',
     [int]$ServerPort = 8787,
     [switch]$Release,
     [switch]$InstallApk,
@@ -859,7 +861,21 @@ function Build-Android {
     $env:GRADLE_OPTS = "-Duser.home=$RuntimeDir"
     $localProps = Join-Path $AndroidDir 'local.properties'
     $sdkForProps = $sdk -replace '\\', '/'
-    [System.IO.File]::WriteAllText($localProps, "sdk.dir=$sdkForProps`n", (New-Object System.Text.UTF8Encoding -ArgumentList $false))
+    # 保留本机 local.properties 里已有的高德 Key：不能因为 Setup 脚本重建文件就把它们抹掉。
+    $existingProps = @{}
+    if (Test-Path -LiteralPath $localProps) {
+        foreach ($propLine in (Get-Content -LiteralPath $localProps -ErrorAction SilentlyContinue)) {
+            if ($propLine -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+                $existingProps[$matches[1]] = $matches[2].Trim()
+            }
+        }
+    }
+    $propLines = @("sdk.dir=$sdkForProps")
+    $effectiveAmapKey = if ($AmapKey) { $AmapKey } else { [string]$existingProps['AMAP_KEY'] }
+    $effectiveAmapWebKey = if ($AmapWebKey) { $AmapWebKey } else { [string]$existingProps['AMAP_WEB_KEY'] }
+    if ($effectiveAmapKey) { $propLines += "AMAP_KEY=$effectiveAmapKey" }
+    if ($effectiveAmapWebKey) { $propLines += "AMAP_WEB_KEY=$effectiveAmapWebKey" }
+    [System.IO.File]::WriteAllText($localProps, (($propLines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding -ArgumentList $false))
     if ($Release) { New-ReleaseKeystore $jdk.Dir }
     Push-Location $AndroidDir
     try {
@@ -868,6 +884,7 @@ function Build-Android {
         # warm JVM and incremental build cache instead of paying a cold start
         # every time (--no-daemon was forcing that on every invocation).
         $gradleArgs = @($task, '--console=plain', '--no-watch-fs')
+        $gradleArgs += "-PMAP_MODE=$MapMode"
         if ($AmapKey) { $gradleArgs += "-PAMAP_KEY=$AmapKey" }
         if ($AmapWebKey) { $gradleArgs += "-PAMAP_WEB_KEY=$AmapWebKey" }
         & (Join-Path $AndroidDir 'gradlew.bat') @gradleArgs
@@ -1017,7 +1034,7 @@ if ($Mode -eq 'sdk') {
 
 if ($Mode -eq 'build-android') {
     if (-not $AmapKey -and -not $NonInteractive) {
-        $AmapKey = Read-Host 'AMap (Gaode Maps, lbs.amap.com) Android SDK key (leave empty for a map-less build)'
+        $AmapKey = Read-Host 'AMap (Gaode Maps, lbs.amap.com) Android SDK key (empty = auto: lite build unless a key is saved in local.properties)'
     }
     if (-not $AmapWebKey -and -not $NonInteractive) {
         $AmapWebKey = Read-Host 'AMap (Gaode Maps) Web service key for reverse geocoding (leave empty)'
@@ -1033,7 +1050,7 @@ $node = Ensure-Node22
 $jdk = Ensure-Jdk17
 $sdk = Ensure-AndroidSdk
 if (-not $AmapKey -and -not $NonInteractive) {
-    $AmapKey = Read-Host 'AMap (Gaode Maps, lbs.amap.com) Android SDK key (leave empty for a map-less build)'
+    $AmapKey = Read-Host 'AMap (Gaode Maps, lbs.amap.com) Android SDK key (empty = auto: lite build unless a key is saved in local.properties)'
 }
 if (-not $AmapWebKey -and -not $NonInteractive) {
     $AmapWebKey = Read-Host 'AMap (Gaode Maps) Web service key for reverse geocoding (leave empty)'

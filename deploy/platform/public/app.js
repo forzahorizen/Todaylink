@@ -19,6 +19,7 @@
     job: null,
     selectedMode: '',
     androidVariant: 'debug',
+    androidMapMode: 'auto',
     configDirty: false,
     envDirty: false,
     logLines: [],
@@ -499,6 +500,7 @@
       el.andGradleHome.value = settings.gradleUserHome || '';
       el.andAmapKey.value = settings.amapKey || '';
       el.andAmapWebKey.value = settings.amapWebKey || '';
+      state.androidMapMode = settings.mapMode || 'auto';
     }
     const rows = [];
     rows.push(`<div class="env-mini-row"><i class="dot ${env.jdk.ok ? 'ok' : 'err'}"></i><b>JDK</b> ${env.jdk.ok ? `Java ${env.jdk.major} 就绪` : '未找到可用的 JDK 17–21'} <code>${esc(env.jdk.ok ? env.jdk.dir : '')}</code></div>`);
@@ -512,6 +514,21 @@
       ? 'Release 正式包：首次构建会自动生成签名密钥并提示备份，适合分发给最终用户。'
       : 'Debug 调试包：允许 HTTP 明文连接，适合局域网自用与测试。';
     $('#and-release-note').hidden = state.androidVariant !== 'release';
+
+    // 地图构建方式
+    $$('#and-map-mode .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === state.androidMapMode));
+    const hasAmapKey = el.andAmapKey.value.trim().length > 0;
+    let mapHint = hasAmapKey
+      ? '自动：已填写 AMAP_KEY，构建前会校验平台与可调用性；通过后构建完整地图包，校验失败则降级为轻量包。'
+      : '自动：未填写 AMAP_KEY 时构建无地图轻量包；填写可调用的 Key 后自动构建完整地图包。';
+    if (state.androidMapMode === 'full') {
+      mapHint = hasAmapKey
+        ? '全量展示：构建前校验 AMAP_KEY，通过后打包地图 SDK、定位与地图界面；校验失败会中止构建。'
+        : '全量展示需要填写 AMAP_KEY；未填写时构建会报错。';
+    } else if (state.androidMapMode === 'lite') {
+      mapHint = '轻量化：即使已经填写 AMAP_KEY，也不打包地图 SDK、不申请定位权限；之后可随时切回全量重新构建。';
+    }
+    $('#and-map-mode-hint').textContent = mapHint;
 
     // 设备
     $('#and-devices').textContent = env.adb.ok
@@ -652,6 +669,7 @@
         method: 'POST',
         body: {
           variant,
+          mapMode: state.androidMapMode,
           amapKey: el.andAmapKey.value.trim(),
           amapWebKey: el.andAmapWebKey.value.trim(),
           jdkDir: el.andJdkDir.value.trim(),
@@ -740,6 +758,7 @@
           gradleUserHome: el.andGradleHome.value.trim(),
           amapKey: el.andAmapKey.value.trim(),
           amapWebKey: el.andAmapWebKey.value.trim(),
+          mapMode: state.androidMapMode,
         },
       });
       state.envDirty = false;
@@ -856,6 +875,13 @@
       const btn = ev.target.closest('.seg-btn');
       if (!btn) return;
       state.androidVariant = btn.dataset.variant;
+      renderAndroid();
+    });
+    $('#and-map-mode').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.seg-btn');
+      if (!btn) return;
+      state.androidMapMode = btn.dataset.mapMode;
+      state.envDirty = true;
       renderAndroid();
     });
     [el.andJdkDir, el.andSdkDir, el.andGradleHome, el.andAmapKey, el.andAmapWebKey]

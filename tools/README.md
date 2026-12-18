@@ -47,9 +47,13 @@ Useful options:
 - `-JdkDir`, `-AndroidSdkDir`, `-NodeDir` to reuse installed SDKs;
 - `-AmapKey`, `-AmapWebKey` for **高德地图（AMap）** Keys obtained from
   https://lbs.amap.com (`AMAP_KEY`: Android SDK key bound to package + SHA-1;
-  `AMAP_WEB_KEY`: Web service key for reverse geocoding).  Optional — leaving
-  `AMAP_KEY` empty builds the no-map lite APK (no location permissions; movement
+  `AMAP_WEB_KEY`: Web service key for reverse geocoding).  Existing keys in
+  `android-app/local.properties` are preserved.  Optional — leaving `AMAP_KEY`
+  empty builds the no-map lite APK (no location permissions; movement
   distance/steps still computed locally via step counter and uploaded);
+- `-MapMode auto|full|lite` (default `auto`): `auto` builds full map when
+  `AMAP_KEY` is present and lite otherwise; `full` requires a key; `lite` builds
+  lightweight even when a key is configured;
 - `-Release` to build a release APK and generate a local keystore;
 - `-InstallApk` to install to a USB-connected device with adb;
 - `-NoStart` to stop before starting the server;

@@ -24,7 +24,7 @@ bash deploy/platform/start.sh
 |---|---|
 | **总览** | 环境检测（Node / npm / Docker / JDK / Android SDK / adb）、三步进度（服务端 / APK / 部署包）、一键本地部署、服务端状态与凭据入口 |
 | **服务端** | 选择 Docker 容器（推荐）或直接运行（Node）；一键构建并启动 / 重启 / 停止 / 健康检查；编辑 `server/.env`（端口、注册开关、短信验证码登录、留存天数、管理员密码、TOTP、JWT、DATA_KEY）；重新生成随机密钥 |
-| **安卓端** | 选择 Debug / Release 构建 APK；**地图 Key 使用高德地图（AMap）Key**（到高德开放平台 lbs.amap.com 申请：Android SDK Key 需绑定包名与签名 SHA-1，Web 服务 Key 用于逆地理编码）；**未填高德 Android SDK Key 时自动构建无地图轻量包**（不声明任何定位权限、不包含地图/定位页面与定位采集、不打包高德 SDK；移动距离/步数仍由本机计步本地计算后上报）；填写 Key 后构建完整地图包（高德 Key 会保存到 `.runtime/deploy-platform/settings.json`，刷新/重启部署台后仍保留；构建日志会明确显示「完整地图包」或「无地图轻量包」）；指定 JDK / Android SDK / Gradle 缓存目录；下载 APK；通过 adb 安装到已连接设备。Release 首次构建自动生成签名密钥并提示备份；遇到旧版本签名不一致时提供「卸载旧版并安装」 |
+| **安卓端** | 选择 Debug / Release 构建 APK，并选择**地图构建方式：自动 / 全量展示 / 轻量化**。**地图 Key 使用高德地图（AMap）Key**（到高德开放平台 lbs.amap.com 申请：Android SDK Key 需绑定包名与签名 SHA-1，Web 服务 Key 用于逆地理编码）。构建前部署台会调用高德接口校验 Key 的平台与可调用性：自动模式下填写了有效 `AMAP_KEY` 就构建**完整地图包**，未填写或校验不通过才构建**无地图轻量包**（不声明定位权限、不包含地图/定位页面与定位采集、不打包高德 SDK）；即使已填写有效 Key，也可以手动选择**轻量化**。地图功能代码始终保留，修正 Key 或切回全量后重新构建即可。Key 会保存到 `.runtime/deploy-platform/settings.json`（0600），刷新/重启部署台后仍保留；构建日志会明确显示校验结果与最终「完整地图包 / 无地图轻量包」。另支持指定 JDK / Android SDK / Gradle 缓存目录、下载 APK、通过 adb 安装；Release 首次构建自动生成签名密钥并提示备份；遇到旧版本签名不一致时提供「卸载旧版并安装」 |
 | **一键打包** | 生成 Linux 服务器部署包 `dist-deploy/FinalTask-Deploy-<版本>-<时间>-<指纹>.tar.gz`：包含 `install.sh`、`manage.sh`、`docker-compose.yml`、`server/`、`admin/`、`docs/`、可选 `push/`（推送台）、可选 `server-image.tar.gz`（Docker 离线镜像）、可选 `push-image.tar.gz`（推送台离线镜像）、可选安卓 APK、可选完整对应源码、`checksums.sha256` |
 | **服务器部署** | 填写服务器 IP / SSH 用户 / 端口 / 安装目录 / 服务端口，自动生成上传、解压安装、SSH 隧道访问后台的三段可复制命令 |
 
@@ -71,7 +71,7 @@ deploy/
 | POST | `/api/server/action` | `{action: deploy|restart|stop, mode: docker|direct}` |
 | GET | `/api/server/logs?lines=120` | 服务端日志 |
 | POST | `/api/server/health` | 健康检查 |
-| POST | `/api/android/build` | `{variant: debug|release, amapKey?, amapWebKey?, jdkDir?, androidSdkDir?}` |
+| POST | `/api/android/build` | `{variant: debug|release, mapMode?: auto|full|lite, amapKey?, amapWebKey?, jdkDir?, androidSdkDir?}`：构建前校验 AMap Key；`auto` 无/无效 Key 时降级轻量包，`full` 缺 Key 或校验失败时报错，`lite` 始终轻量化 |
 | GET | `/api/android/download?variant=debug|release` | 下载 APK |
 | POST | `/api/android/install` | `{variant, uninstallFirst?}` 通过 adb 安装；`uninstallFirst: true` 先卸载旧版 `com.todaylink.app` 再安装（会清空该应用本机数据） |
 | POST | `/api/package` | `{includeImage?, includeSource?, apkVariant: auto|release|debug|none}` |

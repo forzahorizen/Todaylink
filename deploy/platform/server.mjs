@@ -156,25 +156,140 @@ function loadSettings() {
   // 高德 Key 要持久化：以前只在前端输入框里，刷新/重启部署台后就被当成「未填写」而打包成无地图轻量包。
   const amapKey = s.amapKey !== undefined ? String(s.amapKey || '') : String(local.AMAP_KEY || '');
   const amapWebKey = s.amapWebKey !== undefined ? String(s.amapWebKey || '') : String(local.AMAP_WEB_KEY || '');
+  const rawMapMode = String(s.mapMode || 'auto').toLowerCase();
   return {
     jdkDir: String(s.jdkDir || ''),
     androidSdkDir: String(s.androidSdkDir || ''),
     gradleUserHome: String(s.gradleUserHome || ''),
     amapKey: amapKey.trim(),
     amapWebKey: amapWebKey.trim(),
+    mapMode: ['auto', 'full', 'lite'].includes(rawMapMode) ? rawMapMode : 'auto',
   };
 }
 function saveSettings(patch) {
   const cur = loadSettings();
   const next = { ...cur };
-  for (const k of ['jdkDir', 'androidSdkDir', 'gradleUserHome', 'amapKey', 'amapWebKey']) {
+  for (const k of ['jdkDir', 'androidSdkDir', 'gradleUserHome', 'amapKey', 'amapWebKey', 'mapMode']) {
     if (patch && patch[k] !== undefined) next[k] = String(patch[k] || '').trim();
   }
+  if (!['auto', 'full', 'lite'].includes(next.mapMode)) next.mapMode = 'auto';
   writeJson(SETTINGS_FILE, next);
   try {
     fs.chmodSync(SETTINGS_FILE, 0o600);
   } catch { /* Windows */ }
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// 高德 Key 构建前校验
+// ---------------------------------------------------------------------------
+const AMAP_KEY_RE = /^[0-9a-fA-F]{32}$/;
+const AMAP_PROBE_BASE = 'https://restapi.amap.com/v3/geocode/regeo';
+
+async function probeAmapKey(key, timeoutMs = 8000) {
+  const q = new URLSearchParams({
+    key,
+    location: '116.397428,39.90923',
+    radius: '100',
+    extensions: 'base',
+    output: 'json',
+  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${AMAP_PROBE_BASE}?${q.toString()}`, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': 'TodayLink-DeployPlatform/1.0' },
+    });
+    if (!res.ok) return { reachable: false, reason: `HTTP ${res.status}` };
+    const data = await res.json();
+    return {
+      reachable: true,
+      status: String(data?.status ?? ''),
+      info: String(data?.info ?? ''),
+      infocode: String(data?.infocode ?? ''),
+    };
+  } catch (err) {
+    return {
+      reachable: false,
+      reason: err?.name === 'AbortError' ? '请求超时' : String(err?.message || err),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function classifyAmapKeyProbe(probe, kind) {
+  if (!probe.reachable) return { ok: null, reason: probe.reason || '无法联网校验' };
+  const wrongPlatform = probe.infocode === '10009' || /PLAT_NOMATCH/i.test(probe.info);
+  const invalidKey = probe.infocode === '10001' || /INVALID_USER_KEY/i.test(probe.info);
+  if (kind === 'android') {
+    if (probe.status === '1') {
+      return { ok: false, reason: '这是 Web 服务平台的 Key，不能用于 Android 地图 SDK（AMAP_KEY 应选 Android 平台）' };
+    }
+    if (wrongPlatform) {
+      return { ok: true, reason: 'Android 平台 Key 有效（REST 返回 USERKEY_PLAT_NOMATCH 属预期）' };
+    }
+    if (invalidKey) return { ok: false, reason: 'Key 无效（INVALID_USER_KEY）' };
+  } else {
+    if (probe.status === '1') return { ok: true, reason: 'Web 服务 Key 可正常调用' };
+    if (wrongPlatform) {
+      return { ok: false, reason: '这是 Android 平台的 Key，不能用于 Web 服务逆地理（AMAP_WEB_KEY 应选 Web 服务平台）' };
+    }
+    if (invalidKey) return { ok: false, reason: 'Key 无效（INVALID_USER_KEY）' };
+  }
+  return { ok: null, reason: `未能判定 Key 状态：${probe.info || '未知错误'}（${probe.infocode || '?'}）` };
+}
+
+async function resolveAndroidMapPlan(job, { requestedMode, amapKey, amapWebKey }) {
+  const mode = ['auto', 'full', 'lite'].includes(requestedMode) ? requestedMode : 'auto';
+  if (mode === 'lite') {
+    pushLog(job, amapKey
+      ? '高德地图: 已选择轻量化构建（即使已配置 AMAP_KEY，也不打包地图 SDK / 不申请定位权限）'
+      : '高德地图: 已选择轻量化构建 → 无地图轻量包');
+    return { mode: 'lite' };
+  }
+  if (!amapKey) {
+    if (mode === 'full') {
+      throw new Error('地图构建方式选择了「全量展示」，但没有填写 AMAP_KEY。请填写高德 Android SDK Key，或改选「轻量化」。');
+    }
+    pushLog(job, '高德地图: 未填写 AMAP_KEY → 自动按无地图轻量包构建（地图代码仍保留，填写 Key 后可重建完整包）');
+    return { mode: 'lite' };
+  }
+  if (!AMAP_KEY_RE.test(amapKey)) {
+    const reason = `AMAP_KEY 格式不正确（应为 32 位十六进制，当前长度 ${amapKey.length}）`;
+    if (mode === 'full') throw new Error(`无法构建完整地图包：${reason}`);
+    pushLog(job, `⚠ 高德地图: ${reason} → 自动按无地图轻量包构建`);
+    return { mode: 'lite' };
+  }
+
+  pushLog(job, `高德地图: 正在校验 AMAP_KEY（…${amapKey.slice(-6)}）是否可调用…`);
+  const androidCheck = classifyAmapKeyProbe(await probeAmapKey(amapKey), 'android');
+  if (androidCheck.ok === false) {
+    if (mode === 'full') throw new Error(`无法构建完整地图包：${androidCheck.reason}`);
+    pushLog(job, `⚠ 高德地图: AMAP_KEY 校验失败（${androidCheck.reason}）→ 自动按无地图轻量包构建`);
+    return { mode: 'lite' };
+  }
+  if (androidCheck.ok === true) {
+    pushLog(job, `✓ 高德地图: AMAP_KEY 校验通过（${androidCheck.reason}）→ 构建完整地图包`);
+  } else {
+    pushLog(job, `⚠ 高德地图: 暂时无法联网校验 AMAP_KEY（${androidCheck.reason}），按已填写 Key 继续构建完整地图包`);
+  }
+
+  if (amapWebKey) {
+    pushLog(job, `高德逆地理: 正在校验 AMAP_WEB_KEY（…${amapWebKey.slice(-6)}）是否可调用…`);
+    const webCheck = classifyAmapKeyProbe(await probeAmapKey(amapWebKey), 'web');
+    if (webCheck.ok === true) {
+      pushLog(job, `✓ 高德逆地理: AMAP_WEB_KEY 校验通过（${webCheck.reason}）`);
+    } else if (webCheck.ok === false) {
+      pushLog(job, `⚠ 高德逆地理: AMAP_WEB_KEY 校验失败（${webCheck.reason}）；地图主功能可用，但逆地理地址解析不可用`);
+    } else {
+      pushLog(job, `⚠ 高德逆地理: 暂时无法联网校验 AMAP_WEB_KEY（${webCheck.reason}），继续构建`);
+    }
+  } else {
+    pushLog(job, '高德逆地理: 未填写 AMAP_WEB_KEY（可选；不填则地址解析不可用）');
+  }
+  return { mode: 'full' };
 }
 
 // ---------------------------------------------------------------------------
@@ -1264,18 +1379,20 @@ function ensureReleaseKeystore(job, jdkDir) {
 function buildAndroidJob(opts) {
   const variant = opts.variant === 'release' ? 'release' : 'debug';
   return startJob('android', `构建 Android ${variant === 'release' ? 'Release' : 'Debug'} APK`, async (job) => {
-    if (opts.jdkDir !== undefined || opts.androidSdkDir !== undefined || opts.amapKey !== undefined || opts.amapWebKey !== undefined) {
+    if (opts.jdkDir !== undefined || opts.androidSdkDir !== undefined || opts.amapKey !== undefined || opts.amapWebKey !== undefined || opts.mapMode !== undefined) {
       saveSettings({
         jdkDir: opts.jdkDir,
         androidSdkDir: opts.androidSdkDir,
         gradleUserHome: opts.gradleUserHome,
         amapKey: opts.amapKey,
         amapWebKey: opts.amapWebKey,
+        mapMode: opts.mapMode,
       });
     }
     const settings = loadSettings();
     const amapKey = String(opts.amapKey !== undefined ? opts.amapKey : settings.amapKey || '').replace(/[\r\n]/g, '').trim();
     const amapWebKey = String(opts.amapWebKey !== undefined ? opts.amapWebKey : settings.amapWebKey || '').replace(/[\r\n]/g, '').trim();
+    const requestedMapMode = String(opts.mapMode !== undefined ? opts.mapMode : settings.mapMode || 'auto').toLowerCase();
     const envInfo = await detectEnv();
     if (!envInfo.jdk.ok) {
       throw new Error('未找到可用的 JDK 17–21。请先安装 JDK 17（或运行 tools/Setup-FinalTask.ps1 -Mode sdk），再在「安卓端 → 构建环境」填写 JDK 目录。');
@@ -1287,12 +1404,8 @@ function buildAndroidJob(opts) {
     const sdkDir = envInfo.androidSdk.dir;
     pushLog(job, `JDK: ${jdkDir}（Java ${envInfo.jdk.major}）`);
     pushLog(job, `Android SDK: ${sdkDir}`);
-    if (amapKey) {
-      pushLog(job, `高德地图: 已配置 AMAP_KEY（…${amapKey.slice(-6)}）→ 构建完整地图包（含定位/地图）`);
-    } else {
-      pushLog(job, '高德地图: 未配置 AMAP_KEY → 构建无地图轻量包');
-    }
-    pushLog(job, amapWebKey ? `高德逆地理: 已配置 AMAP_WEB_KEY（…${amapWebKey.slice(-6)}）` : '高德逆地理: 未配置 AMAP_WEB_KEY');
+    const mapPlan = await resolveAndroidMapPlan(job, { requestedMode: requestedMapMode, amapKey, amapWebKey });
+    pushLog(job, `地图构建方式: ${requestedMapMode} → 实际构建 ${mapPlan.mode === 'full' ? '完整地图包（全量展示）' : '无地图轻量包'}`);
 
     // local.properties
     const localLines = [`sdk.dir=${sdkDir.replace(/\\/g, '/')}`];
@@ -1331,6 +1444,7 @@ function buildAndroidJob(opts) {
     const task = variant === 'release' ? 'assembleRelease' : 'assembleDebug';
     // in-process：不启动独立的 Kotlin 编译守护进程，避免受限环境下守护进程连接失败后回退拖慢构建
     const gradleArgs = [task, '--console=plain', '--no-watch-fs', '-Pkotlin.compiler.execution.strategy=in-process'];
+    gradleArgs.push('-PMAP_MODE=' + mapPlan.mode);
     if (amapKey) gradleArgs.push('-PAMAP_KEY=' + amapKey);
     if (amapWebKey) gradleArgs.push('-PAMAP_WEB_KEY=' + amapWebKey);
 
@@ -1764,6 +1878,7 @@ async function handleApi(req, res, url) {
       gradleUserHome: body.gradleUserHome,
       amapKey: body.amapKey,
       amapWebKey: body.amapWebKey,
+      mapMode: body.mapMode,
     });
     sendJson(res, 200, { ok: true, env: await detectEnv(), settings: loadSettings() });
     return true;
@@ -1856,6 +1971,7 @@ async function handleApi(req, res, url) {
       variant: body.variant === 'release' ? 'release' : 'debug',
       amapKey: body.amapKey !== undefined ? body.amapKey : undefined,
       amapWebKey: body.amapWebKey !== undefined ? body.amapWebKey : undefined,
+      mapMode: body.mapMode !== undefined ? body.mapMode : undefined,
       jdkDir: body.jdkDir,
       androidSdkDir: body.androidSdkDir,
       gradleUserHome: body.gradleUserHome,

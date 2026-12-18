@@ -54,18 +54,22 @@ licensed under the AGPL.  You must obtain your own AMap license/key and accept
 AMap's terms before building a map-enabled APK.  No AMap keys are present in
 this archive.
 
-**No map key = no location build:** when the **高德地图（AMap）Android SDK Key**
-(`AMAP_KEY`) is not configured (empty in `local.properties` / `-PAMAP_KEY`), the
-Gradle build automatically produces a lite APK that contains **no location
-permissions** (foreground/coarse/background all absent), **no map display UI,
-map screen, trail timeline or location card/tab**, **no location tracker**, and
-**no AMap SDK dependency**.  It keeps chat, album, report, device status,
-settings and notifications; the first tab becomes 「首页」 and the background
-service uses `dataSync` instead of `location`.  Movement distance and steps are
-still computed locally from the step-counter sensor (no coordinates are
-recorded) and uploaded as a daily summary.  With a key configured the full map
-build is produced via the same `assembleDebug` / `assembleRelease` tasks.  See
-[`docs/BUILDING.md`](docs/BUILDING.md) for details and verification commands.
+**Map build mode:** the complete map/location source is always present.  With
+the **高德地图（AMap）Android SDK Key** (`AMAP_KEY`) configured in
+`local.properties` or `-PAMAP_KEY`, the default `auto` mode builds the full map
+APK (same `assembleDebug` / `assembleRelease` tasks).  `-PMAP_MODE=lite`
+explicitly builds the lite APK even when a key is present, while
+`-PMAP_MODE=full` requires a key and fails instead of silently downgrading.
+The deploy platform validates the keys against AMap before building and offers
+「自动 / 全量展示 / 轻量化」.  The lite APK contains **no location permissions**
+(foreground/coarse/background all absent), **no map display UI, map screen,
+trail timeline or location card/tab**, **no location tracker**, and **no AMap
+SDK dependency**; it keeps chat, album, report, device status, settings and
+notifications, the first tab becomes 「首页」 and the background service uses
+`dataSync` instead of `location`.  Movement distance and steps are still
+computed locally from the step-counter sensor (no coordinates are recorded) and
+uploaded as a daily summary.  See [`docs/BUILDING.md`](docs/BUILDING.md) for
+details and verification commands.
 
 Other third-party libraries are listed in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).  Names and trademarks remain
