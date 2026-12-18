@@ -25,6 +25,22 @@ agreement with AMap and your own key.  For a strictly AGPL-only build, remove or
 replace the AMap integration.  The AGPL-3.0 license of this repository does not
 grant any rights to AMap.
 
+## HarmonyOS client (ohpm)
+
+| Component | License / status |
+|---|---|
+| ArkTS / ArkUI (HarmonyOS SDK, API 26) | System SDK; first-party sources live in `entry/src/main/ets/` |
+| `@ohos/hypium` 1.0.25 | Apache-2.0 (devDependency, test framework) |
+| `@ohos/hamock` 1.0.0 | Apache-2.0 (devDependency, mock framework) |
+| **AMap HarmonyOS SDK** (`@amap/amap_lbs_common`, `@amap/amap_lbs_map3d`, `@amap/amap_lbs_search` 11.2.1) | **Proprietary, separate third-party license; not included and not covered by AGPL-3.0** |
+
+**AMap notice (HarmonyOS).** The `@amap/amap_lbs_*` packages are fetched by ohpm
+at build time; their binaries, API keys and map data are not part of this
+repository.  A map-enabled or reverse-geocoding build requires your own agreement
+with AMap and your own keys (`LocalSecrets.ets`, git-ignored; the template is
+`LocalSecrets.example.ets`).  The AGPL-3.0 license of this repository does not
+grant any rights to AMap.
+
 ## Server (npm dependencies in `server/package.json`)
 
 - Express, body-parser, cors, better-sqlite3, ws, jsonwebtoken, bcryptjs: MIT
