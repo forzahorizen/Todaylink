@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "TodayLink 鸿蒙端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "位置共享与陪伴"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "TodayLink"
+    },
+    {
+      "name": "reason_location",
+      "value": "用于与已配对的好友共享实时位置"
+    },
+    {
+      "name": "reason_location_bg",
+      "value": "熄屏后仍需持续记录位置，否则无法生成轨迹与到达提醒"
+    },
+    {
+      "name": "reason_bg_task",
+      "value": "以长时任务保持定位服务运行"
+    },
+    {
+      "name": "reason_microphone",
+      "value": "录制语音消息发给已配对的好友"
+    }
+  ]
+}

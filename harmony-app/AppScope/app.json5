@@ -1,0 +1,11 @@
+{
+  "app": {
+    "bundleName": "com.todaylink.app",
+    "vendor": "todaylink",
+    "versionCode": 1005004,
+    "versionName": "1.5.4",
+    "buildVersion": "20261127",
+    "icon": "$media:layered_image",
+    "label": "$string:app_name"
+  }
+}
