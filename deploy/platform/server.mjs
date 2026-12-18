@@ -138,21 +138,42 @@ function lanIp() {
   return fallback || '127.0.0.1';
 }
 
+function readLocalAndroidProps() {
+  const out = {};
+  const text = readFileSafe(path.join(ANDROID_DIR, 'local.properties'), '');
+  for (const line of text.split(/\r?\n/)) {
+    const raw = line.trim();
+    if (!raw || raw.startsWith('#') || raw.startsWith('!')) continue;
+    const eq = raw.indexOf('=');
+    if (eq <= 0) continue;
+    out[raw.slice(0, eq).trim()] = raw.slice(eq + 1).trim();
+  }
+  return out;
+}
 function loadSettings() {
   const s = readJson(SETTINGS_FILE, {}) || {};
+  const local = readLocalAndroidProps();
+  // 高德 Key 要持久化：以前只在前端输入框里，刷新/重启部署台后就被当成「未填写」而打包成无地图轻量包。
+  const amapKey = s.amapKey !== undefined ? String(s.amapKey || '') : String(local.AMAP_KEY || '');
+  const amapWebKey = s.amapWebKey !== undefined ? String(s.amapWebKey || '') : String(local.AMAP_WEB_KEY || '');
   return {
     jdkDir: String(s.jdkDir || ''),
     androidSdkDir: String(s.androidSdkDir || ''),
     gradleUserHome: String(s.gradleUserHome || ''),
+    amapKey: amapKey.trim(),
+    amapWebKey: amapWebKey.trim(),
   };
 }
 function saveSettings(patch) {
   const cur = loadSettings();
   const next = { ...cur };
-  for (const k of ['jdkDir', 'androidSdkDir', 'gradleUserHome']) {
+  for (const k of ['jdkDir', 'androidSdkDir', 'gradleUserHome', 'amapKey', 'amapWebKey']) {
     if (patch && patch[k] !== undefined) next[k] = String(patch[k] || '').trim();
   }
   writeJson(SETTINGS_FILE, next);
+  try {
+    fs.chmodSync(SETTINGS_FILE, 0o600);
+  } catch { /* Windows */ }
   return next;
 }
 
@@ -1243,10 +1264,18 @@ function ensureReleaseKeystore(job, jdkDir) {
 function buildAndroidJob(opts) {
   const variant = opts.variant === 'release' ? 'release' : 'debug';
   return startJob('android', `构建 Android ${variant === 'release' ? 'Release' : 'Debug'} APK`, async (job) => {
-    if (opts.jdkDir !== undefined || opts.androidSdkDir !== undefined) {
-      saveSettings({ jdkDir: opts.jdkDir, androidSdkDir: opts.androidSdkDir, gradleUserHome: opts.gradleUserHome });
+    if (opts.jdkDir !== undefined || opts.androidSdkDir !== undefined || opts.amapKey !== undefined || opts.amapWebKey !== undefined) {
+      saveSettings({
+        jdkDir: opts.jdkDir,
+        androidSdkDir: opts.androidSdkDir,
+        gradleUserHome: opts.gradleUserHome,
+        amapKey: opts.amapKey,
+        amapWebKey: opts.amapWebKey,
+      });
     }
     const settings = loadSettings();
+    const amapKey = String(opts.amapKey !== undefined ? opts.amapKey : settings.amapKey || '').replace(/[\r\n]/g, '').trim();
+    const amapWebKey = String(opts.amapWebKey !== undefined ? opts.amapWebKey : settings.amapWebKey || '').replace(/[\r\n]/g, '').trim();
     const envInfo = await detectEnv();
     if (!envInfo.jdk.ok) {
       throw new Error('未找到可用的 JDK 17–21。请先安装 JDK 17（或运行 tools/Setup-FinalTask.ps1 -Mode sdk），再在「安卓端 → 构建环境」填写 JDK 目录。');
@@ -1258,9 +1287,18 @@ function buildAndroidJob(opts) {
     const sdkDir = envInfo.androidSdk.dir;
     pushLog(job, `JDK: ${jdkDir}（Java ${envInfo.jdk.major}）`);
     pushLog(job, `Android SDK: ${sdkDir}`);
+    if (amapKey) {
+      pushLog(job, `高德地图: 已配置 AMAP_KEY（…${amapKey.slice(-6)}）→ 构建完整地图包（含定位/地图）`);
+    } else {
+      pushLog(job, '高德地图: 未配置 AMAP_KEY → 构建无地图轻量包');
+    }
+    pushLog(job, amapWebKey ? `高德逆地理: 已配置 AMAP_WEB_KEY（…${amapWebKey.slice(-6)}）` : '高德逆地理: 未配置 AMAP_WEB_KEY');
 
     // local.properties
-    fs.writeFileSync(path.join(ANDROID_DIR, 'local.properties'), `sdk.dir=${sdkDir.replace(/\\/g, '/')}\n`, 'utf8');
+    const localLines = [`sdk.dir=${sdkDir.replace(/\\/g, '/')}`];
+    if (amapKey) localLines.push('', '# 高德地图 Key（由部署平台从已保存设置写入；local.properties 不入库）', `AMAP_KEY=${amapKey}`);
+    if (amapWebKey) localLines.push(`AMAP_WEB_KEY=${amapWebKey}`);
+    fs.writeFileSync(path.join(ANDROID_DIR, 'local.properties'), localLines.join('\n') + '\n', 'utf8');
 
     if (variant === 'release') await ensureReleaseKeystore(job, jdkDir);
 
@@ -1293,8 +1331,8 @@ function buildAndroidJob(opts) {
     const task = variant === 'release' ? 'assembleRelease' : 'assembleDebug';
     // in-process：不启动独立的 Kotlin 编译守护进程，避免受限环境下守护进程连接失败后回退拖慢构建
     const gradleArgs = [task, '--console=plain', '--no-watch-fs', '-Pkotlin.compiler.execution.strategy=in-process'];
-    if (opts.amapKey && String(opts.amapKey).trim()) gradleArgs.push('-PAMAP_KEY=' + String(opts.amapKey).trim());
-    if (opts.amapWebKey && String(opts.amapWebKey).trim()) gradleArgs.push('-PAMAP_WEB_KEY=' + String(opts.amapWebKey).trim());
+    if (amapKey) gradleArgs.push('-PAMAP_KEY=' + amapKey);
+    if (amapWebKey) gradleArgs.push('-PAMAP_WEB_KEY=' + amapWebKey);
 
     const gradlew = IS_WIN ? 'gradlew.bat' : './gradlew';
     const cmd = IS_WIN ? gradlew : 'sh';
@@ -1720,7 +1758,13 @@ async function handleApi(req, res, url) {
   }
   if (method === 'POST' && p === '/api/settings') {
     const body = await readBody(req);
-    saveSettings({ jdkDir: body.jdkDir, androidSdkDir: body.androidSdkDir, gradleUserHome: body.gradleUserHome });
+    saveSettings({
+      jdkDir: body.jdkDir,
+      androidSdkDir: body.androidSdkDir,
+      gradleUserHome: body.gradleUserHome,
+      amapKey: body.amapKey,
+      amapWebKey: body.amapWebKey,
+    });
     sendJson(res, 200, { ok: true, env: await detectEnv(), settings: loadSettings() });
     return true;
   }
@@ -1810,8 +1854,8 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     const job = buildAndroidJob({
       variant: body.variant === 'release' ? 'release' : 'debug',
-      amapKey: body.amapKey || '',
-      amapWebKey: body.amapWebKey || '',
+      amapKey: body.amapKey !== undefined ? body.amapKey : undefined,
+      amapWebKey: body.amapWebKey !== undefined ? body.amapWebKey : undefined,
       jdkDir: body.jdkDir,
       androidSdkDir: body.androidSdkDir,
       gradleUserHome: body.gradleUserHome,

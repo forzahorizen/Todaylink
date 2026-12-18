@@ -497,6 +497,8 @@
       el.andJdkDir.value = settings.jdkDir || (env.jdk.ok ? env.jdk.dir : '') || '';
       el.andSdkDir.value = settings.androidSdkDir || (env.androidSdk.ok ? env.androidSdk.dir : '') || '';
       el.andGradleHome.value = settings.gradleUserHome || '';
+      el.andAmapKey.value = settings.amapKey || '';
+      el.andAmapWebKey.value = settings.amapWebKey || '';
     }
     const rows = [];
     rows.push(`<div class="env-mini-row"><i class="dot ${env.jdk.ok ? 'ok' : 'err'}"></i><b>JDK</b> ${env.jdk.ok ? `Java ${env.jdk.major} 就绪` : '未找到可用的 JDK 17–21'} <code>${esc(env.jdk.ok ? env.jdk.dir : '')}</code></div>`);
@@ -736,6 +738,8 @@
           jdkDir: el.andJdkDir.value.trim(),
           androidSdkDir: el.andSdkDir.value.trim(),
           gradleUserHome: el.andGradleHome.value.trim(),
+          amapKey: el.andAmapKey.value.trim(),
+          amapWebKey: el.andAmapWebKey.value.trim(),
         },
       });
       state.envDirty = false;
@@ -854,7 +858,8 @@
       state.androidVariant = btn.dataset.variant;
       renderAndroid();
     });
-    [el.andJdkDir, el.andSdkDir, el.andGradleHome].forEach((inp) => inp.addEventListener('input', () => { state.envDirty = true; }));
+    [el.andJdkDir, el.andSdkDir, el.andGradleHome, el.andAmapKey, el.andAmapWebKey]
+      .forEach((inp) => inp.addEventListener('input', () => { state.envDirty = true; }));
     $('#btn-save-android-env').addEventListener('click', saveAndroidEnv);
     $('#btn-build-apk').addEventListener('click', startAndroidBuild);
 
