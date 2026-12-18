@@ -16,6 +16,7 @@ sudo bash install.sh --docker          # 强制 Docker 容器
 sudo bash install.sh --direct          # 强制直接运行（Node.js 20/22）
 sudo bash install.sh --port 9000       # 指定对外端口（默认 8787）
 sudo bash install.sh --sms-enable --sms-template <模板编码>   # 开启手机号短信验证码登录
+sudo bash install.sh --push            # 同时部署可选组件「推送台」（仅本机 127.0.0.1:18900）
 sudo bash install.sh --no-systemd      # 直接运行时用 nohup，不写 systemd 服务
 ```
 
@@ -63,6 +64,35 @@ https://127.0.0.1:18443/admin
 > sudo bash install.sh   # 重新执行以生效
 > ```
 
+## 可选组件：推送台（`--push`，内置 mTLS 证书门禁）
+
+`push/` 是 mTLS 保护的安装包上传/发布台（把已签名 APK / HAP 上传并发布为下载页 + 版本清单）。它默认只监听 `127.0.0.1:18900`；对外入口由同组件的 nginx 反代提供（客户端证书校验通过后才转发）。
+
+```bash
+sudo bash install.sh --push      # 首次或已部署后均可单独执行；会自动生成 mTLS 证书并启动推送台 + 反代
+```
+
+执行后：
+
+- **Docker 模式**：compose 启动两个容器（`profiles: ["push"]`）——`todaylink-push`（18900，仅回环）和 `todaylink-push-proxy`（nginx，`127.0.0.1:19443 -> 8443`，`ssl_verify_client on`）；有 `push-image.tar.gz` / `push-proxy-image.tar.gz` 时离线加载，否则在线构建。日常：`docker compose --profile push ps` / `logs -f`。
+- **直接运行模式**：需要 Node.js **≥ 22.5**；安装 `push/` 依赖，注册 systemd 服务 `todaylink-push`（无 systemd 时 nohup）。同时生成 `push-tls/nginx.conf`，把里面的 server 块 include 进系统 nginx 即可得到同样的 https 入口（脚本不自动改系统 nginx）。
+- **自动生成的证书（`push-tls/`，保持 700/600 权限）**：
+  - `ca.crt` / `ca.key`：自签 CA（CN=TodayLink Push CA）
+  - `server.crt` / `server.key`：服务端证书（SAN 含 `localhost`、`127.0.0.1`、`push.example.com`；换真实域名请重签）
+  - `client.crt` / `client.key` / `client.p12`：客户端证书；浏览器用 `client.p12`（导入 Windows「当前用户 → 个人」），密码在 `push-tls/client-password.txt`
+  - 客户端证书的 SHA-256 指纹会自动写入 `push/allowed.json`（初始为空时）
+- **访问**：
+  - 浏览器：导入 `client.p12` 后打开 `https://127.0.0.1:19443/`（自签 CA，首次需信任/继续访问）→ 弹出证书选择框。
+  - curl：`curl --cacert push-tls/ca.crt --cert push-tls/client.crt --key push-tls/client.key https://127.0.0.1:19443/`
+  - 不带客户端证书 → nginx 直接返回 400（`No required SSL certificate was sent`）；直连 18900 且无 nginx 注入头 → 401 `需要客户端证书`。
+- **命令行一键发布（mTLS）**：部署包内的 `push/cli.mjs` 使用同一套证书直接操作推送台：
+  `node push/cli.mjs state --tls-dir push-tls`（看线上/建议版本），
+  `node push/cli.mjs release --build -m "更新说明" --tls-dir push-tls`（在带 `android-app/` 的源码目录里：按建议版本构建 → 上传校验 → 发布；也可 `--file` 上传已构建的 APK/HAP）。
+  注意 APK 上传需要在推送台配置签名证书指纹（`push/.env` 的 `APK_SIGNER_SHA256`，Docker 模式对应根 `.env` 的 `PUSH_APK_SIGNER_SHA256`），否则服务端按策略拒收；详见 `push/README.md`。
+- **配置**：`push/.env`（`PUBLIC_BASE` / `PUBLIC_BASE_HARMONY` / `PUBLIC_HOST` 发布域名、`ALLOWED_ORIGINS`、`APK_SIGNER_SHA256` 签名指纹、可选 SMTP 告警；Docker 模式对应改根目录 `.env` 的 `PUSH_*` 项后 `docker compose --profile push up -d`）；白名单 `push/allowed.json`（`{"<sha256指纹>": "<证书名>"}`）；数据目录 `push-data/`。
+- 健康检查：`curl http://127.0.0.1:18900/health`（本机回环，不带证书也可，仅返回服务名/版本/时间）。
+- 公网部署：把 `push-tls/nginx.conf`（或 compose 反代）的证书换成受信证书/域名并让 nginx 对公网监听 443；不要把 18900/19443 加进云服务器安全组。客户端证书签发说明见 `push/public/cert-help.html`。
+
 ## 手机号短信验证码登录
 
 App 登录页支持「手机号 + 短信验证码」登录（服务端 `/api/auth/sms-code` 发码、`/api/auth/login-sms` 登录）。默认关闭，两种开启方式任选：
@@ -105,9 +135,14 @@ bash manage.sh uninstall --purge  # 卸载并删除 data/、logs/、.env
 | `certs/` | 管理后台 HTTPS 自签名证书（`admin.crt` / `admin.key`，随包生成，可自行替换） |
 | `server/` | 服务端源码与已编译的 `dist/`、Dockerfile |
 | `admin/` | 管理后台静态页面 |
+| `push/` | 可选：推送台源码与 `Dockerfile`、`nginx/` 反代定义（`install.sh --push` 时启用） |
+| `push-data/` | 可选：推送台数据目录（上传包、版本清单、`upload.db`、日志；启用推送台后生成） |
+| `push-tls/` | 可选：推送台 mTLS 证书（CA / 服务端 / 客户端 `.p12` / 密码 / 系统 nginx 参考配置；`--push` 生成，**勿外传**） |
 | `android/` | 可选：安卓 APK |
 | `source/` | 可选：完整对应源码压缩包（AGPL-3.0 合规） |
 | `server-image.tar.gz` | 可选：离线 Docker 镜像 |
+| `push-image.tar.gz` | 可选：推送台离线 Docker 镜像 |
+| `push-proxy-image.tar.gz` | 可选：推送台 mTLS 反代（nginx）离线 Docker 镜像 |
 
 ## 升级
 

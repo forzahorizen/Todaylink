@@ -3,6 +3,11 @@
 `Setup-FinalTask.ps1` is the pre-use SDK/bootstrap wizard.  It keeps the
 server and Android client in one package:
 
+> **Scope:** this one-package installer is the local/LAN one-click bundle for
+> evaluation, development and debugging.  For long-term or public deployments
+> run the backend on a Linux server with the deployment bundle
+> (`FinalTask-Deploy-*.tar.gz` + `install.sh`, Docker or systemd).
+
 - installs portable **Node.js 22**, **JDK 17** and **Android SDK 34** if absent;
 - configures the server with random JWT/data keys and admin credentials;
 - installs server dependencies and builds the TypeScript backend;

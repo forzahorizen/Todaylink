@@ -5,7 +5,11 @@
   "type": "module",
   "description": "TodayLink 推送台：mTLS 保护的安装包上传与发布页",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "cli": "node cli.mjs"
+  },
+  "bin": {
+    "todaylink-push": "./cli.mjs"
   },
   "dependencies": {
     "adbkit-apkreader": "^3.2.0"

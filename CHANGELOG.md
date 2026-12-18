@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — push console one-click deployment (mTLS/Docker) & CLI
+
+- `install.sh --push` deploys the optional push console (`push/`) end to end:
+  generates a self-signed CA plus server/client certificates in `push-tls/`
+  (including browser `client.p12` and its password), registers the client
+  fingerprint in `push/allowed.json`, and starts the console behind an nginx
+  mTLS reverse proxy. Docker mode runs `todaylink-push` (published only on
+  `127.0.0.1:18900`) and `todaylink-push-proxy` (`127.0.0.1:19443`,
+  `ssl_verify_client on`) through the `push` compose profile; direct mode
+  installs the `todaylink-push` systemd unit (Node.js ≥ 22.5) and writes a
+  `push-tls/nginx.conf` reference. `manage.sh status|uninstall` covers the push
+  console, and bundle packaging includes `push/` plus optional
+  `push-image.tar.gz` / `push-proxy-image.tar.gz`.
+- Added `push/nginx/` (mTLS reverse proxy image) and `push/Dockerfile`.
+- Added `push/cli.mjs` (Node.js 22, no extra dependencies): `state` and
+  `release [--build]` use the same mTLS certificate to fetch the next version,
+  optionally run Gradle, upload, verify and publish in one command; supports
+  `--channel`, `--dry-run`, `--overwrite`, `--changelog-file` and a persisted
+  device id (`--device-id` for sharing the browser binding).
+- Deployment docs/UI now state the supported topology: run the backend on a
+  Linux server (Docker or systemd via the deployment bundle); the local
+  one-package setup is for evaluation, development and LAN use.
+- Android no-map lite builds compute movement distance on-device from step
+  counts and upload daily aggregates only (`movement_daily` +
+  `/api/movement/daily`); no location points are recorded or transmitted.
+
 ## Unreleased — visual deploy platform & Docker/Linux deployment
 
 - Added `deploy/platform/`: zero-dependency local web console (`Deploy-FinalTask.cmd`,

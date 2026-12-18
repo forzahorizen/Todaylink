@@ -41,6 +41,17 @@ health_ok() {
   else return 1; fi
 }
 
+push_status() {
+  [ -f "$BASE_DIR/push/.env" ] || [ -d "$BASE_DIR/push-data" ] || return 0
+  local pp; pp="$(read_env PUSH_HOST_PORT)"; pp="${pp:-18900}"
+  local url="http://127.0.0.1:$pp/health" ok=0
+  if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && ok=1
+  elif command -v wget >/dev/null 2>&1; then wget -q -T 2 -O /dev/null "$url" 2>/dev/null && ok=1
+  elif command -v node >/dev/null 2>&1; then node -e "fetch('$url').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && ok=1
+  fi
+  if [ "$ok" = "1" ]; then echo "推送台   : 运行中 (http://127.0.0.1:$pp，仅本机回环)"; else echo "推送台   : 未运行或未启用（install.sh --push）"; fi
+}
+
 current_mode() {
   if [ -f "$BASE_DIR/.deploy-mode" ]; then cat "$BASE_DIR/.deploy-mode"; return; fi
   if docker_ready && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx 'todaylink-server'; then echo docker; return; fi
@@ -106,6 +117,7 @@ case "$cmd" in
     echo "部署模式: $MODE"
     echo "服务端口: $PORT"
     if health_ok; then echo "健康检查: 正常 (http://127.0.0.1:$PORT/api/health)"; else echo "健康检查: 不可用"; fi
+    push_status
     if [ "$MODE" = "docker" ] && docker_ready; then
       "${COMPOSE_CMD[@]}" ps || true
     elif have_systemd_unit; then
@@ -155,9 +167,18 @@ case "$cmd" in
   uninstall)
     MODE="$(current_mode)"
     if [ "$MODE" = "docker" ]; then
-      docker_ready && "${COMPOSE_CMD[@]}" down || true
+      docker_ready && "${COMPOSE_CMD[@]}" --profile push down || true
     else
       direct_stop
+      if [ "$(id -u)" = "0" ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl disable todaylink-push.service >/dev/null 2>&1 || true
+        systemctl stop todaylink-push.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/todaylink-push.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+      fi
+      push_pid="$(cat "$BASE_DIR/push-data/push.pid" 2>/dev/null || true)"
+      if [ -n "$push_pid" ] && kill -0 "$push_pid" 2>/dev/null; then kill "$push_pid" 2>/dev/null || true; fi
+      rm -f "$BASE_DIR/push-data/push.pid"
     fi
     if [ "$(id -u)" = "0" ] && command -v systemctl >/dev/null 2>&1; then
       systemctl disable finaltask.service >/dev/null 2>&1 || true

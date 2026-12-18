@@ -1433,6 +1433,11 @@ function packageJob(opts) {
       if (exists(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(bundleDir, f));
     }
     if (exists(path.join(ROOT, 'docs'))) copyTree(path.join(ROOT, 'docs'), path.join(bundleDir, 'docs'), () => false);
+    // 可选组件：推送台（安装包上传/发布台）。随包携带源码与 Dockerfile，install.sh --push 时启用。
+    if (exists(path.join(ROOT, 'push'))) {
+      copyTree(path.join(ROOT, 'push'), path.join(bundleDir, 'push'), serverBundleExcluded);
+      pushLog(job, '已包含可选推送台组件：push/');
+    }
 
     // 2) 部署脚本
     const linuxDir = path.join(DEPLOY_DIR, 'linux');
@@ -1482,6 +1487,46 @@ function packageJob(opts) {
         await gzipFileAsync(tmpTar, path.join(bundleDir, 'server-image.tar.gz'));
         fs.rmSync(tmpTar, { force: true });
         pushLog(job, `已包含离线镜像 server-image.tar.gz（${fmtBytes(fs.statSync(path.join(bundleDir, 'server-image.tar.gz')).size)}）`);
+        // 可选推送台镜像（离线场景 install.sh --push 可直接加载；失败不影响主包）
+        const pushDir = path.join(ROOT, 'push');
+        if (exists(path.join(pushDir, 'Dockerfile'))) {
+          const pushImage = `finaltask/todaylink-push:${version}`;
+          try {
+            pushLog(job, `\n▶ 构建推送台镜像 ${pushImage}`);
+            await runStep(job, 'docker', ['build', '-t', pushImage, pushDir], {
+              cwd: ROOT,
+              title: 'docker build 推送台',
+            });
+            const tmpPushTar = path.join(stageRoot, 'push-image.tar');
+            await runStep(job, 'docker', ['save', '-o', tmpPushTar, pushImage], { title: 'docker save 导出推送台镜像' });
+            pushLog(job, '压缩推送台镜像为 push-image.tar.gz …');
+            await gzipFileAsync(tmpPushTar, path.join(bundleDir, 'push-image.tar.gz'));
+            fs.rmSync(tmpPushTar, { force: true });
+            pushLog(job, `已包含推送台离线镜像 push-image.tar.gz（${fmtBytes(fs.statSync(path.join(bundleDir, 'push-image.tar.gz')).size)}）`);
+          } catch (e) {
+            pushLog(job, `[警告] 推送台镜像构建/导出失败，已跳过（服务器上 install.sh --push 时会尝试在线构建）：${(e && e.message) || e}`);
+          }
+        }
+        // 推送台 mTLS 反代镜像（nginx，客户端证书门禁；失败同样不影响主包）
+        const pushProxyDir = path.join(ROOT, 'push', 'nginx');
+        if (exists(path.join(pushProxyDir, 'Dockerfile'))) {
+          const proxyImage = `finaltask/todaylink-push-proxy:${version}`;
+          try {
+            pushLog(job, `\n▶ 构建推送台反代镜像 ${proxyImage}`);
+            await runStep(job, 'docker', ['build', '-t', proxyImage, pushProxyDir], {
+              cwd: ROOT,
+              title: 'docker build 推送台反代',
+            });
+            const tmpProxyTar = path.join(stageRoot, 'push-proxy-image.tar');
+            await runStep(job, 'docker', ['save', '-o', tmpProxyTar, proxyImage], { title: 'docker save 导出推送台反代镜像' });
+            pushLog(job, '压缩推送台反代镜像为 push-proxy-image.tar.gz …');
+            await gzipFileAsync(tmpProxyTar, path.join(bundleDir, 'push-proxy-image.tar.gz'));
+            fs.rmSync(tmpProxyTar, { force: true });
+            pushLog(job, `已包含推送台反代离线镜像 push-proxy-image.tar.gz（${fmtBytes(fs.statSync(path.join(bundleDir, 'push-proxy-image.tar.gz')).size)}）`);
+          } catch (e) {
+            pushLog(job, `[警告] 推送台反代镜像构建/导出失败，已跳过：${(e && e.message) || e}`);
+          }
+        }
       } else {
         pushLog(job, 'Docker 不可用，跳过离线镜像；服务器将使用源码构建或直接运行模式');
       }

@@ -79,7 +79,7 @@
         <div class="hero-copy">
           <div class="eyebrow">FINAL TASK · TODAYLINK</div>
           <h2>从源码到手机，三步跑起来。</h2>
-          <p id="hero-desc">服务端一键启动、安卓端一键出包、服务器一键部署包。所有操作都在本机完成，密钥自动生成，不需要手工改配置。</p>
+          <p id="hero-desc">服务端一键启动、安卓端一键出包、服务器一键部署包。所有操作都在本机完成，密钥自动生成，不需要手工改配置。本地运行仅用于试用/调试；正式长期使用请生成服务器部署包并部署到 Linux 服务器。</p>
           <div class="hero-actions">
             <button class="btn primary" id="btn-quick-deploy" data-busy-disable>
               <svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>
@@ -362,7 +362,7 @@
             <h3>生成 Linux 服务器部署包</h3>
             <span class="chip plain">.tar.gz</span>
           </div>
-          <p class="lead">打包一份可直接上传到服务器的完整部署目录：服务端源码与构建产物、管理后台、一键安装脚本，以及可选的离线镜像、APK 和完整对应源码。</p>
+          <p class="lead">打包一份可直接上传到服务器的完整部署目录：服务端源码与构建产物、管理后台、一键安装脚本、可选推送台（安装包上传/发布台），以及可选的离线镜像、APK 和完整对应源码。</p>
           <div class="option-list">
             <label class="option-row">
               <input type="checkbox" id="pkg-image" class="switch" checked />
@@ -400,7 +400,7 @@
           </div>
           <div class="hint-box">
             <b>压缩包内结构：</b>
-            <code>install.sh</code>（一键安装 · Docker 优先 / Node 兜底）、<code>manage.sh</code>、<code>docker-compose.yml</code>、<code>server/</code>、<code>admin/</code>、<code>docs/</code>、<code>source/</code>、<code>android/</code>、<code>checksums.sha256</code>。
+            <code>install.sh</code>（一键安装 · Docker 优先 / Node 兜底）、<code>manage.sh</code>、<code>docker-compose.yml</code>、<code>server/</code>、<code>admin/</code>、<code>push/</code>（可选推送台）、<code>docs/</code>、<code>source/</code>、<code>android/</code>、<code>checksums.sha256</code>。
           </div>
         </div>
 
@@ -471,6 +471,7 @@
             <div class="kv"><span class="k">强制 Docker</span><code>sudo bash install.sh --docker</code></div>
             <div class="kv"><span class="k">强制直接运行</span><code>sudo bash install.sh --direct</code></div>
             <div class="kv"><span class="k">指定端口</span><code>sudo bash install.sh --port 9000</code></div>
+            <div class="kv"><span class="k">同时部署推送台</span><code>sudo bash install.sh --push</code></div>
             <div class="kv"><span class="k">日常管理</span><code>bash manage.sh status | stop | start | logs -f</code></div>
           </div>
         </div>

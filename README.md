@@ -74,6 +74,11 @@ rights.
 
 ## Visual one-click deploy platform (server + Android + packaging)
 
+> **Deployment recommendation:** run the backend on a **Linux server** (publicly
+> reachable, Docker or systemd via the deployment bundle below).  Keep the local
+> one-click deploy platform / local server mode for evaluation, development and
+> LAN testing only — a personal computer should not be your long-term server.
+
 For a browser-based workflow use `Deploy-FinalTask.cmd` (Windows) or
 `bash deploy/platform/start.sh` (Linux/macOS).  It serves a local console at
 `http://127.0.0.1:8977` (bound to loopback only, no extra dependencies) that:
@@ -87,12 +92,22 @@ For a browser-based workflow use `Deploy-FinalTask.cmd` (Windows) or
   the result;
 - packages a Linux server bundle `dist-deploy/FinalTask-Deploy-<ver>-<stamp>.tar.gz`
   containing `install.sh` / `manage.sh`, `docker-compose.yml`, server, admin,
-  docs, optional offline Docker image (`server-image.tar.gz`), optional APK,
-  full Corresponding Source archive and `checksums.sha256`;
+  docs, optional `push/` (the mTLS upload/publish console), optional offline
+  Docker image (`server-image.tar.gz`), optional push-console image
+  (`push-image.tar.gz`), optional APK, full Corresponding Source archive and
+  `checksums.sha256`;
 - generates copy-paste `scp` / `ssh` / SSH-tunnel commands for the target server.
 
 On the Linux server the bundle is installed with `sudo bash install.sh`
 (Docker first, Node.js 20/22 fallback, `--docker` / `--direct` to force).
+Add `--push` to also deploy the optional push console (`push/`): install.sh
+generates a self-signed CA, server and client certificates (`push-tls/`,
+including `client.p12` for the browser) and starts the console together with
+an nginx mTLS reverse proxy (`https://127.0.0.1:19443`, client certificate
+required; the console itself stays on `127.0.0.1:18900`; Node.js ≥ 22.5 in
+direct mode). The same certificate can drive a one-command CLI
+(`node push/cli.mjs release --build -m "…"` → build, upload, verify, publish;
+see [`push/README.md`](push/README.md)).
 See [`deploy/README.md`](deploy/README.md) for the console API, runtime paths
 and security notes, and `deploy/linux/DEPLOY.md` (also copied into the bundle)
 for server operations, backups and admin access.
@@ -116,11 +131,13 @@ On a fresh tree, `Start-FinalTask.cmd` detects that `server/dist/index.js` is
 missing and automatically runs the full setup instead of failing.  For a
 normal first run use `FinalTask-Setup.cmd` (or `FinalTask-Setup.exe`).
 
-See [`tools/README.md`](tools/README.md) for modes and options.  The installer
-is intended for local/LAN use in its default mode; for public production use,
-HTTPS (reverse proxy or TLS configuration) is still recommended.  Both debug and release APKs accept `http://` and `https://`
-server addresses (bare host/IP defaults to `http://`); the debug APK is built by
-default for local HTTP/LAN setup.
+See [`tools/README.md`](tools/README.md) for modes and options.  The one-package
+installer is intended for local/LAN evaluation, development and debugging; for
+long-term or public deployments use the Linux server bundle
+(`install.sh` + Docker/systemd).  HTTPS (reverse proxy or TLS configuration) is
+recommended for any public exposure.  Both debug and release APKs accept
+`http://` and `https://` server addresses (bare host/IP defaults to `http://`);
+the debug APK is built by default for local HTTP/LAN setup.
 
 ## Quick start
 

@@ -7,6 +7,7 @@
 #   sudo bash install.sh --direct        # 强制直接运行（Node.js 20/22）
 #   sudo bash install.sh --port 9000     # 指定对外端口（默认 8787）
 #   sudo bash install.sh --sms-enable --sms-template <模板编码>   # 开启手机号短信验证码登录
+#   sudo bash install.sh --push          # 同时部署可选组件「推送台」（自动生成 mTLS 证书 + nginx 反代，https://127.0.0.1:19443）
 #   bash install.sh --no-systemd         # 直接运行时不安装 systemd 服务（用 nohup）
 #
 # 环境变量（可选）：
@@ -23,6 +24,7 @@ SMS_ENABLE_OVERRIDE="${SMS_ENABLED:-}"
 SMS_TEMPLATE_OVERRIDE="${SMS_TEMPLATE_CODE:-}"
 SMS_BASE_OVERRIDE="${SMS_API_BASE:-}"
 SMS_VALID_OVERRIDE="${SMS_VALID_MINUTES:-}"
+PUSH_ENABLE=0
 
 log()  { printf '\033[1;36m[部署]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m[完成]\033[0m %s\n' "$*"; }
@@ -30,7 +32,7 @@ warn() { printf '\033[1;33m[注意]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[失败]\033[0m %s\n' "$*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -45,6 +47,8 @@ while [ $# -gt 0 ]; do
       ;;
     --no-systemd) USE_SYSTEMD=0 ;;
     --systemd) USE_SYSTEMD=1 ;;
+    --push) PUSH_ENABLE=1 ;;
+    --no-push) PUSH_ENABLE=0 ;;
     --sms-enable) SMS_ENABLE_OVERRIDE="1" ;;
     --sms-disable) SMS_ENABLE_OVERRIDE="0" ;;
     --sms-template)
@@ -414,6 +418,351 @@ EOF
   echo "direct" > "$BASE_DIR/.deploy-mode"
 }
 
+# ---------- 可选组件：推送台（--push） ----------
+# 推送台是 mTLS 保护的安装包上传/发布台（push/），只监听 127.0.0.1:18900；
+# 公网访问必须由 nginx 做客户端证书校验并注入 X-Client-* 头后反代。
+PUSH_PORT_DEFAULT=18900
+PUSH_PROXY_PORT_DEFAULT=19443
+
+push_read_env() {
+  local key="$1"
+  [ -f "$BASE_DIR/push/.env" ] || return 0
+  grep -E "^${key}=" "$BASE_DIR/push/.env" | head -n 1 | cut -d= -f2- || true
+}
+
+push_health_ok() {
+  local url="http://127.0.0.1:$1/health"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time 2 "$url" >/dev/null 2>&1
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -T 2 -O /dev/null "$url" 2>/dev/null
+  elif command -v node >/dev/null 2>&1; then
+    node -e "fetch('$url').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+wait_push_health() {
+  local port="$1" i
+  for i in $(seq 1 30); do
+    if push_health_ok "$port"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+ensure_push_env() {
+  mkdir -p "$BASE_DIR/push-data/dl/android" "$BASE_DIR/push-data/dl/harmony" \
+    "$BASE_DIR/push-data/data" "$BASE_DIR/push-data/logs" "$BASE_DIR/push-data/tmp"
+  if [ ! -f "$BASE_DIR/push/allowed.json" ]; then
+    printf '{}\n' > "$BASE_DIR/push/allowed.json"
+    chmod 600 "$BASE_DIR/push/allowed.json" 2>/dev/null || true
+  fi
+  if [ ! -f "$BASE_DIR/push/.env" ]; then
+    cat > "$BASE_DIR/push/.env" <<EOF
+# 推送台配置（install.sh --push 生成；修改后重启 todaylink-push 生效）
+# 证书白名单（SHA-256 指纹 → 名称）在 push/allowed.json；公网域名与下载地址按实际填写。
+PORT=$PUSH_PORT_DEFAULT
+HOST=127.0.0.1
+PUBLIC_BASE=https://downloads.example.com/dl/android
+PUBLIC_BASE_HARMONY=https://downloads.example.com/dl/harmony
+PUBLIC_HOST=push.example.com
+DL_DIR=$BASE_DIR/push-data/dl/android
+HARMONY_DIR=$BASE_DIR/push-data/dl/harmony
+ALLOWED_FILE=$BASE_DIR/push/allowed.json
+DB_FILE=$BASE_DIR/push-data/data/upload.db
+LOG_FILE=$BASE_DIR/push-data/logs/upload.jsonl
+TMP_DIR=$BASE_DIR/push-data/tmp
+PUBLIC_DIR=$BASE_DIR/push/public
+ALLOWED_ORIGINS=https://127.0.0.1:$PUSH_PROXY_PORT_DEFAULT,https://localhost:$PUSH_PROXY_PORT_DEFAULT,https://push.example.com
+APK_SIGNER_SHA256=
+APK_SIGNER_SHA256_DEBUG=
+ALERT_MAIL_HOST=
+ALERT_MAIL_USER=
+ALERT_MAIL_PASS=
+ALERT_MAIL_TO=
+EOF
+    chmod 600 "$BASE_DIR/push/.env" 2>/dev/null || true
+  else
+    grep -qE '^ALLOWED_ORIGINS=' "$BASE_DIR/push/.env" || \
+      echo "ALLOWED_ORIGINS=https://127.0.0.1:$PUSH_PROXY_PORT_DEFAULT,https://localhost:$PUSH_PROXY_PORT_DEFAULT,https://push.example.com" >> "$BASE_DIR/push/.env"
+  fi
+}
+
+# 推送台 mTLS 证书：自签 CA + 服务端证书 + 客户端证书（.crt/.key/.p12）。
+# Docker 模式由 todaylink-push-proxy（nginx）容器加载 push-tls/；
+# 直接运行模式生成 push-tls/nginx.conf 供系统 nginx include。
+ensure_push_tls() {
+  local tls_dir="$BASE_DIR/push-tls"
+  mkdir -p "$tls_dir"
+  chmod 700 "$tls_dir" 2>/dev/null || true
+  if [ ! -f "$tls_dir/ca.crt" ] || [ ! -f "$tls_dir/server.crt" ] || [ ! -f "$tls_dir/client.crt" ] || [ ! -f "$tls_dir/client.key" ]; then
+    if ! command -v openssl >/dev/null 2>&1; then
+      warn "未找到 openssl，无法生成推送台 mTLS 证书（push-tls/）；可安装 openssl 后重跑 install.sh --push，或用系统 nginx 自行配置"
+      return 1
+    fi
+    log "生成推送台 mTLS 证书（自签 CA / 服务端 / 客户端，目录 push-tls/）"
+    openssl genrsa -out "$tls_dir/ca.key" 2048 >/dev/null 2>&1
+    openssl req -x509 -new -key "$tls_dir/ca.key" -sha256 -days 3650 -out "$tls_dir/ca.crt" -subj "/CN=TodayLink Push CA" >/dev/null 2>&1
+    openssl genrsa -out "$tls_dir/server.key" 2048 >/dev/null 2>&1
+    openssl req -new -key "$tls_dir/server.key" -out "$tls_dir/server.csr" -subj "/CN=localhost" >/dev/null 2>&1
+    cat > "$tls_dir/server.ext" <<'EOF'
+subjectAltName=DNS:localhost,IP:127.0.0.1,DNS:push.example.com
+extendedKeyUsage=serverAuth
+EOF
+    openssl x509 -req -in "$tls_dir/server.csr" -CA "$tls_dir/ca.crt" -CAkey "$tls_dir/ca.key" -CAcreateserial -out "$tls_dir/server.crt" -days 3650 -sha256 -extfile "$tls_dir/server.ext" >/dev/null 2>&1
+    openssl genrsa -out "$tls_dir/client.key" 2048 >/dev/null 2>&1
+    openssl req -new -key "$tls_dir/client.key" -out "$tls_dir/client.csr" -subj "/CN=TodayLink Push Admin" >/dev/null 2>&1
+    cat > "$tls_dir/client.ext" <<'EOF'
+extendedKeyUsage=clientAuth
+EOF
+    openssl x509 -req -in "$tls_dir/client.csr" -CA "$tls_dir/ca.crt" -CAkey "$tls_dir/ca.key" -CAcreateserial -out "$tls_dir/client.crt" -days 3650 -sha256 -extfile "$tls_dir/client.ext" >/dev/null 2>&1
+    local p12pass
+    p12pass="$(rand_url 12)"
+    if ! openssl pkcs12 -export -out "$tls_dir/client.p12" -inkey "$tls_dir/client.key" -in "$tls_dir/client.crt" -certfile "$tls_dir/ca.crt" -name "TodayLink Push" -passout "pass:${p12pass}" >/dev/null 2>&1; then
+      # OpenSSL 3.x 默认可能拒绝旧算法；退回 -legacy 再试一次
+      openssl pkcs12 -export -legacy -out "$tls_dir/client.p12" -inkey "$tls_dir/client.key" -in "$tls_dir/client.crt" -certfile "$tls_dir/ca.crt" -name "TodayLink Push" -passout "pass:${p12pass}" >/dev/null 2>&1 \
+        || warn "client.p12 导出失败（可用 client.crt + client.key + ca.crt 以 curl 访问）"
+    fi
+    printf '%s\n' "$p12pass" > "$tls_dir/client-password.txt"
+    rm -f "$tls_dir/server.csr" "$tls_dir/server.ext" "$tls_dir/client.csr" "$tls_dir/client.ext" "$tls_dir/ca.srl" 2>/dev/null || true
+    chmod 600 "$tls_dir"/*.key "$tls_dir/client.p12" "$tls_dir/client-password.txt" "$tls_dir/ca.crt" 2>/dev/null || true
+  fi
+  # 把客户端证书的 SHA-256 指纹写进 push/allowed.json（文件为空/{} 时自动写入；已有其他条目只提示）
+  local fp
+  fp="$(openssl x509 -in "$tls_dir/client.crt" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//' | tr -d ':' | tr 'A-F' 'a-f')"
+  if [ -n "$fp" ]; then
+    if [ ! -f "$BASE_DIR/push/allowed.json" ] || ! grep -q '"' "$BASE_DIR/push/allowed.json" 2>/dev/null; then
+      printf '{\n  "%s": "TodayLink Push Admin"\n}\n' "$fp" > "$BASE_DIR/push/allowed.json"
+      chmod 600 "$BASE_DIR/push/allowed.json" 2>/dev/null || true
+    elif ! grep -qi "$fp" "$BASE_DIR/push/allowed.json" 2>/dev/null; then
+      warn "push/allowed.json 已有其它证书条目，请手动加入本次客户端证书指纹：$fp"
+    fi
+  fi
+  # 系统 nginx（直接运行模式）参考配置；Docker 模式由 todaylink-push-proxy 容器内置同款配置
+  local push_port
+  push_port="$(push_read_env PORT)"; push_port="${push_port:-$PUSH_PORT_DEFAULT}"
+  cat > "$tls_dir/nginx.conf" <<EOF
+# 系统 nginx 参考配置（直接运行模式）：将本文件 include 到 nginx 的 http{} 中。
+# 证书目录：$BASE_DIR/push-tls；上游：http://127.0.0.1:${push_port}
+server {
+    listen ${PUSH_PROXY_PORT_DEFAULT} ssl;
+    server_name _;
+    ssl_certificate     $BASE_DIR/push-tls/server.crt;
+    ssl_certificate_key $BASE_DIR/push-tls/server.key;
+    ssl_client_certificate $BASE_DIR/push-tls/ca.crt;
+    ssl_verify_client on;
+    ssl_verify_depth 2;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 220m;
+    location / {
+        proxy_pass http://127.0.0.1:${push_port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Client-Verify \$ssl_client_verify;
+        proxy_set_header X-Client-Fingerprint \$ssl_client_fingerprint;
+        proxy_set_header X-Client-DN \$ssl_client_s_dn;
+        proxy_set_header X-Client-Cert \$ssl_client_escaped_cert;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
+EOF
+  return 0
+}
+
+load_image_tar() {
+  local file="$1"
+  if command -v gzip >/dev/null 2>&1; then
+    gzip -dc "$file" | docker load >/dev/null
+  else
+    docker load -i "$file" >/dev/null
+  fi
+}
+
+install_push_docker() {
+  docker_ready || return 1
+  cd "$BASE_DIR"
+  # compose 从根目录 .env 读取 PUSH_* 变量做插值（--profile push 服务用）
+  [ -n "$(read_env PUSH_HOST_PORT)" ] || set_env PUSH_HOST_PORT "$PUSH_PORT_DEFAULT"
+  [ -n "$(read_env PUSH_PROXY_PORT)" ] || set_env PUSH_PROXY_PORT "$PUSH_PROXY_PORT_DEFAULT"
+  [ -n "$(read_env PUSH_PUBLIC_BASE)" ] || set_env PUSH_PUBLIC_BASE "https://downloads.example.com/dl/android"
+  [ -n "$(read_env PUSH_PUBLIC_BASE_HARMONY)" ] || set_env PUSH_PUBLIC_BASE_HARMONY "https://downloads.example.com/dl/harmony"
+  [ -n "$(read_env PUSH_PUBLIC_HOST)" ] || set_env PUSH_PUBLIC_HOST "push.example.com"
+  local pproxy phost
+  pproxy="$(read_env PUSH_PROXY_PORT)"; pproxy="${pproxy:-$PUSH_PROXY_PORT_DEFAULT}"
+  phost="$(read_env PUSH_PUBLIC_HOST)"
+  [ -n "$(read_env PUSH_ALLOWED_ORIGINS)" ] || set_env PUSH_ALLOWED_ORIGINS "https://127.0.0.1:${pproxy},https://localhost:${pproxy},https://${phost}"
+
+  local loaded_push=0 loaded_proxy=0
+  if [ -f push-image.tar.gz ]; then
+    log "加载推送台离线镜像 push-image.tar.gz"
+    load_image_tar push-image.tar.gz
+    loaded_push=1
+  fi
+  if [ "$PUSH_TLS_OK" = "1" ] && [ -f push-proxy-image.tar.gz ]; then
+    log "加载推送台 mTLS 反代离线镜像 push-proxy-image.tar.gz"
+    load_image_tar push-proxy-image.tar.gz
+    loaded_proxy=1
+  fi
+
+  if [ "$PUSH_TLS_OK" = "1" ]; then
+    if [ "$loaded_push" = "1" ] && [ "$loaded_proxy" = "1" ]; then
+      log "启动推送台与 mTLS 反代容器（--profile push，使用离线镜像）"
+      "${COMPOSE_CMD[@]}" --profile push up -d --no-build
+    else
+      log "构建并启动推送台与 mTLS 反代容器（--profile push；首次构建需要联网）"
+      "${COMPOSE_CMD[@]}" --profile push up -d --build
+    fi
+  else
+    # 没有证书时只起推送台本体（仅回环、无 https 入口）
+    if [ "$loaded_push" = "1" ]; then
+      "${COMPOSE_CMD[@]}" --profile push up -d --no-build todaylink-push
+    else
+      "${COMPOSE_CMD[@]}" --profile push up -d --build todaylink-push
+    fi
+  fi
+  echo "docker" > "$BASE_DIR/push-data/.mode" 2>/dev/null || true
+}
+
+install_push_direct() {
+  node_ready || return 1
+  local node_bin major minor
+  node_bin="$(command -v node)"
+  major="$(node_major)"
+  minor="$("$node_bin" -p "process.versions.node.split('.')[1]" 2>/dev/null || echo 0)"
+  if [ "${major:-0}" -lt 22 ] || { [ "$major" = "22" ] && [ "${minor:-0}" -lt 5 ]; }; then
+    warn "推送台需要 Node.js ≥ 22.5（内置 node:sqlite），当前为 $("$node_bin" -v 2>/dev/null)。跳过推送台；升级 Node 后重跑 sudo bash install.sh --push"
+    return 1
+  fi
+  cd "$BASE_DIR/push"
+  if [ ! -d node_modules ] || ! node -e "require.resolve('adbkit-apkreader')" >/dev/null 2>&1; then
+    log "安装推送台依赖（首次需要联网）"
+    npm ci --omit=dev --no-audit --no-fund || npm ci --omit=dev --no-audit --no-fund --registry=https://registry.npmmirror.com || {
+      warn "推送台依赖安装失败（npm ci）；跳过推送台启动"
+      return 1
+    }
+  fi
+  cd "$BASE_DIR"
+  if [ "$USE_SYSTEMD" = "1" ] && [ "$(id -u)" = "0" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    log "写入并启动 systemd 服务 todaylink-push.service"
+    cat > /etc/systemd/system/todaylink-push.service <<EOF
+[Unit]
+Description=TodayLink Push Console (optional)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=$BASE_DIR/push
+EnvironmentFile=$BASE_DIR/push/.env
+ExecStart=$node_bin server.mjs
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable todaylink-push.service >/dev/null 2>&1 || true
+    systemctl restart todaylink-push.service
+  else
+    log "后台启动推送台（nohup，日志 push-data/logs/push.log）"
+    local old_pid
+    old_pid="$(cat "$BASE_DIR/push-data/push.pid" 2>/dev/null || true)"
+    if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+      kill "$old_pid" 2>/dev/null || true
+      sleep 1
+    fi
+    rm -f "$BASE_DIR/push-data/push.pid"
+    (
+      set -a
+      # shellcheck disable=SC1091
+      . "$BASE_DIR/push/.env"
+      set +a
+      cd "$BASE_DIR/push"
+      nohup "$node_bin" server.mjs >> "$BASE_DIR/push-data/logs/push.log" 2>&1 &
+      echo $! > "$BASE_DIR/push-data/push.pid"
+    )
+  fi
+  echo "direct" > "$BASE_DIR/push-data/.mode" 2>/dev/null || true
+}
+
+push_proxy_health_ok() {
+  local port="$1"
+  command -v curl >/dev/null 2>&1 || return 1
+  curl -fsS --max-time 3 --cacert "$BASE_DIR/push-tls/ca.crt" \
+    --cert "$BASE_DIR/push-tls/client.crt" --key "$BASE_DIR/push-tls/client.key" \
+    "https://127.0.0.1:${port}/health" >/dev/null 2>&1
+}
+
+print_push_tls_hint() {
+  local pport="$1"
+  printf '    mTLS 入口     : https://127.0.0.1:%s（必须带客户端证书；无证书会被 nginx 拒绝）\n' "$pport"
+  printf '    浏览器导入    : %s/push-tls/client.p12（密码见 push-tls/client-password.txt）\n' "$BASE_DIR"
+  printf '    curl 访问示例 : curl --cacert %s/push-tls/ca.crt --cert %s/push-tls/client.crt --key %s/push-tls/client.key https://127.0.0.1:%s/\n' \
+    "$BASE_DIR" "$BASE_DIR" "$BASE_DIR" "$pport"
+  printf '    证书目录      : %s/push-tls（ca.crt / server.crt / client.crt / client.key）\n' "$BASE_DIR"
+  printf '    指纹白名单    : %s/push/allowed.json（本次客户端证书指纹已写入）\n' "$BASE_DIR"
+}
+
+setup_push() {
+  if [ ! -f "$BASE_DIR/push/server.mjs" ]; then
+    warn "部署包内未找到 push/，跳过推送台部署"
+    return 0
+  fi
+  log "部署可选组件：推送台（安装包上传/发布台 + mTLS 反代）"
+  ensure_push_env
+  PUSH_TLS_OK=0
+  if ensure_push_tls; then PUSH_TLS_OK=1; fi
+  local started=0
+  if [ "$MODE" = "docker" ]; then
+    if install_push_docker; then started=1; fi
+  else
+    if install_push_direct; then started=1; fi
+  fi
+  local push_port
+  if [ "$MODE" = "docker" ]; then
+    push_port="$(read_env PUSH_HOST_PORT)"; push_port="${push_port:-$PUSH_PORT_DEFAULT}"
+  else
+    push_port="$(push_read_env PORT)"; push_port="${push_port:-$PUSH_PORT_DEFAULT}"
+  fi
+  if [ "$started" = "1" ]; then
+    if wait_push_health "$push_port"; then
+      ok "推送台已启动（回环调试口）：http://127.0.0.1:${push_port}"
+      printf '    推送台配置    : %s/push/.env（PUBLIC_BASE / PUBLIC_HOST / 签名指纹等按实际修改）\n' "$BASE_DIR"
+      if [ "$PUSH_TLS_OK" = "1" ] && [ "$MODE" = "docker" ]; then
+        local pport
+        pport="$(read_env PUSH_PROXY_PORT)"; pport="${pport:-$PUSH_PROXY_PORT_DEFAULT}"
+        if push_proxy_health_ok "$pport"; then
+          ok "推送台 mTLS 反代已就绪（需客户端证书）"
+        else
+          warn "推送台 mTLS 反代健康检查未通过（https://127.0.0.1:${pport}/health）；请查看 docker compose --profile push logs todaylink-push-proxy"
+        fi
+        print_push_tls_hint "$pport"
+      elif [ "$PUSH_TLS_OK" = "1" ]; then
+        printf '    证书与 nginx 参考配置已生成：%s/push-tls/nginx.conf（直接运行模式需把该 server 块 include 进系统 nginx）\n' "$BASE_DIR"
+        print_push_tls_hint "$PUSH_PROXY_PORT_DEFAULT"
+      else
+        printf '    [!] 未生成 mTLS 证书：仅回环 HTTP 调试口可用。安装 openssl 后重跑 sudo bash install.sh --push 可补齐。\n'
+      fi
+      printf '    推送台管理    : Docker: docker compose --profile push ps|logs -f；直接运行: systemctl status todaylink-push\n'
+    else
+      warn "推送台健康检查未通过（http://127.0.0.1:${push_port}/health），请查看推送台日志"
+    fi
+  else
+    warn "推送台未启动；可稍后重跑 sudo bash install.sh --push 或按 DEPLOY.md 手工部署"
+  fi
+}
+
 # ---------- 主流程 ----------
 log "FinalTask 服务端部署 · 目录：$BASE_DIR"
 # 统一北京时间：宿主机系统时区也设为 Asia/Shanghai（标准时区，随部署包/开源分发保留）
@@ -525,3 +874,7 @@ printf '  时区          : Asia/Shanghai（北京时间，UTC+8）\n'
 printf '  日常管理      : bash manage.sh status | start | stop | restart | logs\n'
 printf '  放行端口示例  : ufw allow %s/tcp   （云服务器还需在安全组放行）\n' "$PORT"
 printf '\n'
+if [ "$PUSH_ENABLE" = "1" ]; then
+  setup_push
+  printf '\n'
+fi

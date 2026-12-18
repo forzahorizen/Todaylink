@@ -42,3 +42,62 @@ services:
       timeout: 5s
       start_period: 15s
       retries: 3
+
+  # 可选组件：推送台（安装包上传/发布台，mTLS 反向代理后端）。
+  # 仅 `--profile push` 时启动：install.sh --push 或 `docker compose --profile push up -d`。
+  # 端口只发布到宿主机 127.0.0.1，公网访问必须经 nginx 做客户端证书校验后反代。
+  todaylink-push:
+    profiles: ["push"]
+    image: finaltask/todaylink-push:__VERSION__
+    build:
+      context: ./push
+    container_name: todaylink-push
+    restart: unless-stopped
+    environment:
+      TZ: "Asia/Shanghai"
+      HOST: "0.0.0.0"
+      PORT: "18900"
+      DL_DIR: /data/dl/android
+      HARMONY_DIR: /data/dl/harmony
+      ALLOWED_FILE: /data/allowed.json
+      DB_FILE: /data/data/upload.db
+      LOG_FILE: /data/logs/upload.jsonl
+      TMP_DIR: /data/tmp
+      PUBLIC_DIR: /app/public
+      PUBLIC_BASE: "${PUSH_PUBLIC_BASE:-https://downloads.example.com/dl/android}"
+      PUBLIC_BASE_HARMONY: "${PUSH_PUBLIC_BASE_HARMONY:-https://downloads.example.com/dl/harmony}"
+      PUBLIC_HOST: "${PUSH_PUBLIC_HOST:-push.example.com}"
+      ALLOWED_ORIGINS: "${PUSH_ALLOWED_ORIGINS:-}"
+      APK_SIGNER_SHA256: "${PUSH_APK_SIGNER_SHA256:-}"
+      APK_SIGNER_SHA256_DEBUG: "${PUSH_APK_SIGNER_SHA256_DEBUG:-}"
+    ports:
+      - "127.0.0.1:${PUSH_HOST_PORT:-18900}:18900"
+    volumes:
+      - ./push-data:/data
+      - ./push/allowed.json:/data/allowed.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:18900/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # 可选组件：推送台 mTLS 反向代理（nginx）。
+  # 与 todaylink-push 同属 --profile push；只发布到宿主机 127.0.0.1，强制客户端证书，
+  # 证书由 install.sh --push 生成在 ./push-tls/ 并只读挂载。
+  todaylink-push-proxy:
+    profiles: ["push"]
+    image: finaltask/todaylink-push-proxy:__VERSION__
+    build:
+      context: ./push/nginx
+    container_name: todaylink-push-proxy
+    restart: unless-stopped
+    depends_on:
+      todaylink-push:
+        condition: service_healthy
+    volumes:
+      - ./push-tls:/etc/nginx/push-tls:ro
+    ports:
+      - "127.0.0.1:${PUSH_PROXY_PORT:-19443}:8443"
