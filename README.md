@@ -136,7 +136,8 @@ installer is intended for local/LAN evaluation, development and debugging; for
 long-term or public deployments use the Linux server bundle
 (`install.sh` + Docker/systemd).  HTTPS (reverse proxy or TLS configuration) is
 recommended for any public exposure.  Both debug and release APKs accept
-`http://` and `https://` server addresses (bare host/IP defaults to `http://`);
+`http://` and `https://` server addresses (bare host/IP defaults to `https://`;
+use an explicit `http://` for HTTP/LAN servers);
 the debug APK is built by default for local HTTP/LAN setup.
 
 ## Quick start

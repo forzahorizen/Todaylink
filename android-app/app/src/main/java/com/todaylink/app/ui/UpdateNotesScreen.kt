@@ -70,6 +70,17 @@ private fun versionFamily(v: String): String {
 /** 严格按版本号降序排列：高版本在最上面 */
 private val RELEASES = listOf(
     Release(
+        version = "v1.6.4.20261218",
+        date = "2026-12-18",
+        title = "登录地址修复",
+        summary = "不写协议的服务器地址恢复为默认 HTTPS（与旧版一致），修复新版在线上 HTTPS 服务器上测试连接失败、无法登录的问题；自建 HTTP 服务端请显式填写 http://。",
+        notes = listOf(
+            ReleaseNote("修复", "服务器地址不写协议时默认按 https:// 处理，线上服务器可直接填写 IP 或域名登录"),
+            ReleaseNote("修改", "仍支持 HTTP：自建 / 局域网服务端请显式写 http://IP:端口"),
+            ReleaseNote("修改", "账号正在另一台设备在线时会弹出算术验证题，答对即可接手登录"),
+        ),
+    ),
+    Release(
         version = "v1.6.3.20261218",
         date = "2026-12-18",
         title = "升级数据恢复",

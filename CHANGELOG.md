@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.4 — 2026-12-18
+
+### Android
+
+- Restore HTTPS as the default scheme when a server address has no scheme
+  (matching v1.6.1 and the public HTTPS server). Explicit `http://` remains
+  supported for local/LAN servers. v1.6.2/1.6.3 defaulted bare host/IP to
+  `http://`, which caused connection/login failures against the HTTPS-only
+  production server; placeholder/help copy and README updated.
+- In-app release notes for 1.6.4.
+
 ## 1.6.3 — 2026-12-18
 
 ### Android

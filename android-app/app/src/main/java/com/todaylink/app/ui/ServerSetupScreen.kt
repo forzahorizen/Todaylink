@@ -94,7 +94,7 @@ fun ServerSetupScreen(
             TlField(
                 value = state.serverUrl,
                 onValueChange = onServerUrl,
-                placeholder = "http://192.168.1.10:8787 或 https://域名",
+                placeholder = "IP / 域名（默认 HTTPS）或 http://IP:端口",
                 leading = TlIcons.Link,
                 keyboardType = KeyboardType.Uri,
             )
@@ -139,7 +139,7 @@ fun ServerSetupScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 SafeLine(TlIcons.Lock, "地址只保存在本机，不上传、不进日志")
-                SafeLine(TlIcons.Shield, "支持 HTTP / HTTPS（不写协议默认 http://）")
+                SafeLine(TlIcons.Shield, "支持 HTTP / HTTPS（不写协议默认 HTTPS；HTTP 请写 http://）")
             }
         }
     }

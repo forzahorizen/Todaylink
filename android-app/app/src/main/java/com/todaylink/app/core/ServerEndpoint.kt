@@ -12,7 +12,8 @@ import java.net.URI
  * 手填地址最容易出的三类事故：漏协议（被当成相对路径）、端口写错、多打/少打协议。
  *
  * 规则（与 ApiClient 的安全策略保持一致）：
- * - 支持 http:// 与 https://；不带协议时默认 http://（自建服务端默认走 HTTP；HTTPS 请显式写 https://）
+ * - 支持 http:// 与 https://；不带协议时默认 https://（与旧版及公网 HTTPS 服务器一致；
+ *   自建 HTTP 服务端请显式写 http://）
  * - 允许带端口（http 省略 80、https 省略 443），允许带子路径（反向代理到 /todaylink 的场景），不允许 query/fragment
  * - 去掉尾部斜杠，避免拼出 //api/health
  * - 公网长期使用仍建议 HTTPS
@@ -41,13 +42,13 @@ object ServerEndpoint {
         if (!hasHttp && !hasHttps && SCHEME.containsMatchIn(raw)) {
             return Result.Error("只支持 http:// 或 https:// 地址")
         }
-        // 不带协议：默认 http://（服务器默认部署就是 HTTP）；要用 HTTPS 请自己写 https://
-        val withScheme = if (hasHttp || hasHttps) raw else "http://$raw"
+        // 不带协议：默认 https://（与旧版行为一致）；要用 HTTP 请显式写 http://
+        val withScheme = if (hasHttp || hasHttps) raw else "https://$raw"
 
         val uri = try {
             URI(withScheme)
         } catch (_: Exception) {
-            return Result.Error("地址格式不正确，例：http://192.168.1.10:8787 或 https://example.com")
+            return Result.Error("地址格式不正确，例：https://example.com 或 http://192.168.1.10:8787")
         }
 
         val scheme = uri.scheme?.lowercase()
@@ -58,7 +59,7 @@ object ServerEndpoint {
         if (uri.query != null || uri.fragment != null) return Result.Error("地址里不要带 ? 或 # 参数")
 
         val host = uri.host?.trim().orEmpty()
-        if (host.isEmpty()) return Result.Error("地址里没有主机名，例：http://192.168.1.10:8787")
+        if (host.isEmpty()) return Result.Error("地址里没有主机名，例：https://example.com")
         if (host.any { it.isWhitespace() }) return Result.Error("地址不能包含空格")
 
         val port = uri.port

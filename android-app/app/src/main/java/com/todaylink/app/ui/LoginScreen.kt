@@ -344,8 +344,8 @@ private fun ServerSection(
 
     /*
      * 编辑区不预填完整地址（登录页最容易被截图/借手机看）。
-     * 支持填完整地址（http:// 或 https://）；不写协议默认 http://，
-     * 与自建服务端的默认部署一致，HTTPS 请显式写 https://。
+     * 支持填完整地址（http:// 或 https://）；不写协议默认 https://（与旧版一致），
+     * 自建 HTTP 服务端请显式写 http://。
      * 留空 = 继续用当前已保存的服务器。
      */
     var host by remember { mutableStateOf("") }
@@ -394,7 +394,7 @@ private fun ServerSection(
                 TlField(
                     value = host,
                     onValueChange = { host = it },
-                    placeholder = "http://IP:端口 或 https://域名",
+                    placeholder = "IP / 域名（默认 HTTPS）或 http://IP:端口",
                     keyboardType = KeyboardType.Uri,
                     height = 44.dp,
                 )
@@ -413,7 +413,7 @@ private fun ServerSection(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         check?.detail?.ifBlank { check.title }
-                            ?: "填完整地址，不写协议默认 http://；留空继续用当前服务器",
+                            ?: "填完整地址，不写协议默认 HTTPS；HTTP 请写 http://；留空继续用当前服务器",
                         style = TlType.secDesc,
                         color = if (check?.ok == false) BrandRed else InkFaint,
                         modifier = Modifier.weight(1f),
