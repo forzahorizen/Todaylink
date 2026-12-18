@@ -21,6 +21,7 @@ console.
 | Directory | What it is |
 |---|---|
 | `android-app/` | Kotlin + Jetpack Compose Android client (minSdk 26, targetSdk 34) |
+| `harmony-app/` | ArkTS / ArkUI HarmonyOS native client (API 26) |
 | `server/` | Node.js + Express + WebSocket + SQLite backend |
 | `admin/` | Static admin console that talks to `/api/admin` |
 | `push/` | mTLS-protected APK/HAP upload and publishing console |

@@ -1,0 +1,67 @@
+/*
+ * 签名配置模板（占位符，不含任何真实凭据）。
+ *
+ * 用法：
+ *   1. 复制本文件为 app/build-profile.json5（该文件已被 .gitignore 忽略）
+ *   2. 把下面 material 里的 <...> 换成自己的证书路径与密码
+ *   3. 不要提交 app/build-profile.json5
+ *
+ * 为什么这样拆：真实签名密码 + 本机绝对路径不能进版本库，
+ * 一旦推到远端无法撤回，且换机器后路径全部失效。
+ */
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "<你的发布/调试证书 .cer 路径>",
+          "keyAlias": "debugKey",
+          "keyPassword": "<密钥密码>",
+          "profile": "<你的 .p7b 路径>",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "<你的 .p12 路径>",
+          "storePassword": "<密钥库密码>"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

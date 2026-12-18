@@ -1,0 +1,59 @@
+# ===== 系统 / 编辑器 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+*.bak
+*.swp
+.vscode/
+.idea/
+
+# ===== DevEco Studio / HarmonyOS 构建产物 =====
+**/build/
+**/oh_modules/
+**/node_modules/
+**/.hvigor/
+**/.cxx/
+**/.preview/
+**/.test/
+**/.appanalyzer/
+**/.clangd
+**/.clang-format
+**/.clang-tidy
+*.hap
+*.app
+*.hsp
+
+# ===== 本机专属配置（含本地路径）=====
+local.properties
+**/local.properties
+
+# ===== 签名与密钥（禁止入库）=====
+id_key/
+*.p12
+*.cer
+*.p7b
+*.csr
+*.keystore
+*.jks
+
+# ===== 手工备份目录 =====
+ets-backup-*/
+
+# ===== 截图与录屏 =====
+screenshots/
+*.mp4
+
+# ===== 临时脚本产物 =====
+__pycache__/
+*.pyc
+
+# ===== 真实构建配置（含签名密码与本机绝对路径，禁止入库）=====
+build-profile.json5
+
+# ===== 本机私有配置（高德 Key 等），模板见 LocalSecrets.example.ets =====
+entry/src/main/ets/core/LocalSecrets.ets
+
+# ===== 分发包 / 本地副本 =====
+dist/

@@ -1,0 +1,15 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/Login",
+    "pages/Pair",
+    "pages/Settings",
+    "pages/Profile",
+    "pages/Devices",
+    "pages/PermissionsPage",
+    "pages/MapPage",
+    "pages/DeviceDetail",
+    "pages/ContainerProbe",
+    "pages/NavTabsProbe"
+  ]
+}
