@@ -70,6 +70,17 @@ private fun versionFamily(v: String): String {
 /** 严格按版本号降序排列：高版本在最上面 */
 private val RELEASES = listOf(
     Release(
+        version = "v1.6.3.20261218",
+        date = "2026-12-18",
+        title = "升级数据恢复",
+        summary = "修复 1.6.2 覆盖安装后本地设置、聊天记录与备忘录看起来被清空的问题：启动时自动把旧版本的本地数据迁移到新存储，原有登录状态、聊天记录和设置会恢复。",
+        notes = listOf(
+            ReleaseNote("修复", "升级后本地数据看起来被清空：自动迁移旧版本设置、登录状态、聊天/备忘录数据库与事件记录"),
+            ReleaseNote("修复", "迁移前保留旧文件与已存在新文件的备份，重复启动不会覆盖新数据"),
+            ReleaseNote("修改", "通知渠道名称同步为 TodayLink（旧通知渠道不影响使用）"),
+        ),
+    ),
+    Release(
         version = "v1.6.2.20261218",
         date = "2026-12-18",
         title = "无地图轻量版与本地计步",

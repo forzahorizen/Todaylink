@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.todaylink.app.core.AlbumThumbStore
 import com.todaylink.app.core.AppPrefs
+import com.todaylink.app.core.LocalDataMigration
 import com.todaylink.app.core.RemoteImageStore
 import com.todaylink.app.notify.ChatNotifier
 import com.todaylink.app.track.DeviceEventCollector
@@ -23,6 +24,9 @@ class TodayLinkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 必须最先执行：在 DataStore / Room / SharedPreferences 初始化之前，
+        // 把旧版本 linkup_* 本地数据迁移到 todaylink_*（否则升级后看起来像数据被清空）
+        LocalDataMigration.migrateIfNeeded(this)
         // 表情本地路径白名单：只允许读 filesDir/stickers/
         RemoteImageStore.init(this)
         // 相册缩略图的独立磁盘缓存（cacheDir/album_thumbs，不写系统相册）

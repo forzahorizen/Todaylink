@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.3 — 2026-12-18
+
+### Android
+
+- Fix local data appearing wiped after updating from 1.6.1 to 1.6.2:
+  `LocalDataMigration` runs first in `Application.onCreate` (before any
+  DataStore / Room / SharedPreferences access) and copies legacy `linkup_*`
+  storage into the `todaylink_*` names:
+  - DataStore `files/datastore/linkup_settings.preferences_pb` →
+    `todaylink_settings.preferences_pb`
+  - Room database `databases/linkup.db` (+ `-wal` / `-shm` / `-journal`) →
+    `todaylink.db*`
+  - SharedPreferences `linkup_kv` → `todaylink_kv` and `linkup_events` →
+    `todaylink_events`
+  Existing destination files are backed up as `*.bak-v162`; the migration is
+  one-shot and leaves the legacy files in place.
+- Notification channel IDs renamed to `todaylink_*` (channels only).
+
 ## 1.6.2 — 2026-12-18
 
 ### Android
