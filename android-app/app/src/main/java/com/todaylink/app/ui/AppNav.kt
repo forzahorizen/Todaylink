@@ -437,6 +437,8 @@ private fun MainScaffold(
                     readOnly = mainState.readOnly,
                     myAvatar = mainState.myAvatar,
                     myName = mainState.myProfile?.name.orEmpty().ifBlank { settings.userName },
+                    locationMode = settings.locationMode,
+                    seekPrecision = settings.seekPrecision,
                     onToggleTracking = mainVm::setTracking,
                     onOpenPermissions = { nav.navigate("permissions") },
                     onOpenMap = { nav.navigate("map") },

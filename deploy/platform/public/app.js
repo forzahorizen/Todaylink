@@ -386,6 +386,22 @@
   // -------------------------------------------------------------------------
   // 渲染：服务端
   // -------------------------------------------------------------------------
+  const SECRET_FIELDS = [
+    ['adminPassword', '管理员密码'],
+    ['adminTotpSecret', 'TOTP 密钥'],
+    ['initialUserPassword', 'App 初始密码'],
+    ['jwtSecret', 'JWT 签名密钥'],
+    ['dataKey', 'DATA_KEY 字段加密密钥'],
+  ];
+
+  function showOneTimeSecrets(secrets, title) {
+    const entries = Object.entries(secrets || {}).filter(([, v]) => v);
+    if (!entries.length) return;
+    const labels = Object.fromEntries(SECRET_FIELDS);
+    const lines = entries.map(([k, v]) => `${labels[k] || k}：${v}`);
+    window.alert(`${title}\n\n以下密钥只在本次显示，请立即保存到安全位置：\n\n${lines.join('\n')}`);
+  }
+
   function fillConfig(cfg) {
     el.cfgPort.value = cfg.port || 8787;
     el.cfgRetention.value = cfg.retentionDays || 30;
@@ -395,12 +411,22 @@
     el.cfgSmsBase.value = cfg.smsApiBase || 'https://push.spug.cc';
     el.cfgSmsValid.value = cfg.smsValidMinutes || 10;
     updateSmsLabels(cfg);
-    el.cfgAdminPass.value = cfg.adminPassword || '';
-    el.cfgTotp.value = cfg.adminTotpSecret || '';
     el.cfgInitialPhone.value = cfg.initialUserPhone || '13800138000';
-    el.cfgInitialPass.value = cfg.initialUserPassword || '';
-    el.cfgJwt.value = cfg.jwtSecret || '';
-    el.cfgDataKey.value = cfg.dataKey || '';
+    const secretInputs = [
+      [el.cfgAdminPass, 'adminPassword'],
+      [el.cfgTotp, 'adminTotpSecret'],
+      [el.cfgInitialPass, 'initialUserPassword'],
+      [el.cfgJwt, 'jwtSecret'],
+      [el.cfgDataKey, 'dataKey'],
+    ];
+    const metas = cfg.secrets || {};
+    for (const [input, key] of secretInputs) {
+      const meta = metas[key] || {};
+      input.value = '';
+      input.placeholder = meta.configured
+        ? `已配置（指纹 ${meta.fingerprint}），留空不修改`
+        : '未配置（保存时自动生成）';
+    }
     el.cfgRegisterLabel.textContent = el.cfgRegister.checked ? '允许新用户注册' : '关闭公开注册（仅管理员开通）';
     const chip = $('#cfg-saved-chip');
     chip.textContent = cfg.envExists ? '已保存' : '未生成（保存时自动生成密钥）';
@@ -704,23 +730,29 @@
 
   async function saveConfig() {
     try {
+      const body = {
+        port: Number(el.cfgPort.value),
+        retentionDays: Number(el.cfgRetention.value),
+        allowRegistration: el.cfgRegister.checked,
+        smsEnabled: el.cfgSmsEnabled.checked,
+        smsTemplateCode: el.cfgSmsTemplate.value.trim(),
+        smsApiBase: el.cfgSmsBase.value.trim(),
+        smsValidMinutes: Number(el.cfgSmsValid.value),
+        initialUserPhone: el.cfgInitialPhone.value.trim(),
+      };
+      for (const [input, key] of [
+        [el.cfgAdminPass, 'adminPassword'],
+        [el.cfgTotp, 'adminTotpSecret'],
+        [el.cfgInitialPass, 'initialUserPassword'],
+        [el.cfgJwt, 'jwtSecret'],
+        [el.cfgDataKey, 'dataKey'],
+      ]) {
+        const val = input.value.trim();
+        if (val) body[key] = val; // 空 = 保留服务器上已有密钥，避免误清空
+      }
       const res = await api('/api/server/config', {
         method: 'POST',
-        body: {
-          port: Number(el.cfgPort.value),
-          retentionDays: Number(el.cfgRetention.value),
-          allowRegistration: el.cfgRegister.checked,
-          smsEnabled: el.cfgSmsEnabled.checked,
-          smsTemplateCode: el.cfgSmsTemplate.value.trim(),
-          smsApiBase: el.cfgSmsBase.value.trim(),
-          smsValidMinutes: Number(el.cfgSmsValid.value),
-          adminPassword: el.cfgAdminPass.value.trim(),
-          adminTotpSecret: el.cfgTotp.value.trim(),
-          initialUserPhone: el.cfgInitialPhone.value.trim(),
-          initialUserPassword: el.cfgInitialPass.value.trim(),
-          jwtSecret: el.cfgJwt.value.trim(),
-          dataKey: el.cfgDataKey.value.trim(),
-        },
+        body,
       });
       state.configDirty = false;
       if (state.overview) state.overview.config = res.config;
@@ -728,6 +760,7 @@
       renderServer();
       renderOverview();
       const extra = res.generated && res.generated.filter((k) => ['JWT_SECRET', 'DATA_KEY', 'ADMIN_PASSWORD', 'ADMIN_TOTP_SECRET', 'INITIAL_USER_PASSWORD'].includes(k));
+      showOneTimeSecrets(res.oneTimeSecrets, '已生成服务端密钥');
       toast(extra && extra.length ? '配置已保存（已自动生成缺失的密钥）' : '配置已保存', 'ok');
     } catch (e) {
       toast(e.message, 'err');
@@ -742,6 +775,7 @@
       state.configDirty = false;
       if (state.overview) state.overview.config = res.config;
       fillConfig(res.config);
+      showOneTimeSecrets(res.oneTimeSecrets, '已重新生成全部密钥');
       toast('已重新生成全部密钥，重启服务端后生效', 'ok');
     } catch (e) {
       toast(e.message, 'err');

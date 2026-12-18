@@ -409,6 +409,10 @@ function configForUi() {
   const envExists = exists(ENV_FILE);
   const existing = readEnvFile();
   const { values } = fillConfigDefaults(existing, { generate: false });
+  const secretMeta = (key) => {
+    const v = String(values[key] || '');
+    return { configured: !!v, fingerprint: v ? crypto.createHash('sha256').update(v).digest('hex').slice(0, 8) : '' };
+  };
   return {
     envExists,
     port: Number(values.PORT || 8787),
@@ -420,16 +424,34 @@ function configForUi() {
     smsValidMinutes: Number(values.SMS_VALID_MINUTES || 10),
     smsTimeoutMs: Number(values.SMS_TIMEOUT_MS || 8000),
     smsLoginAvailable: String(values.SMS_ENABLED || '0') === '1' && !!String(values.SMS_TEMPLATE_CODE || '').trim(),
-    adminPassword: values.ADMIN_PASSWORD || '',
-    adminTotpSecret: values.ADMIN_TOTP_SECRET || '',
     initialUserPhone: values.INITIAL_USER_PHONE || '13800138000',
-    initialUserPassword: values.INITIAL_USER_PASSWORD || '',
-    jwtSecret: values.JWT_SECRET || '',
-    dataKey: values.DATA_KEY || '',
     dbPath: values.DB_PATH || './data/todaylink.db',
     loopbackAdmin: String(values.LOOPBACK_ADMIN || '1') === '1',
     https: values.TLS_CERT && values.TLS_KEY ? 'enabled' : 'off',
+    secrets: {
+      adminPassword: secretMeta('ADMIN_PASSWORD'),
+      adminTotpSecret: secretMeta('ADMIN_TOTP_SECRET'),
+      initialUserPassword: secretMeta('INITIAL_USER_PASSWORD'),
+      jwtSecret: secretMeta('JWT_SECRET'),
+      dataKey: secretMeta('DATA_KEY'),
+    },
   };
+}
+
+/** 仅在一次生成/轮换的响应里回传新值，供用户立即保存；常规查询绝不回显 */
+function pickOneTimeSecrets(values, envKeys) {
+  const fieldOf = {
+    ADMIN_PASSWORD: 'adminPassword',
+    ADMIN_TOTP_SECRET: 'adminTotpSecret',
+    INITIAL_USER_PASSWORD: 'initialUserPassword',
+    JWT_SECRET: 'jwtSecret',
+    DATA_KEY: 'dataKey',
+  };
+  const out = {};
+  for (const envKey of envKeys) {
+    if (fieldOf[envKey] && values[envKey]) out[fieldOf[envKey]] = String(values[envKey]);
+  }
+  return out;
 }
 
 function applyConfigUpdate(body) {
@@ -486,7 +508,6 @@ function applyConfigUpdate(body) {
   if (body.initialUserPassword !== undefined) {
     const pass = String(body.initialUserPassword).trim();
     if (pass) v.INITIAL_USER_PASSWORD = pass;
-    else delete v.INITIAL_USER_PASSWORD;
   }
   const secretFields = [
     ['adminPassword', 'ADMIN_PASSWORD'],
@@ -498,7 +519,6 @@ function applyConfigUpdate(body) {
     if (body[field] !== undefined) {
       const val = String(body[field]).trim();
       if (val) v[key] = val;
-      else delete v[key];
     }
   }
   const { values, generated } = fillConfigDefaults(v, { generate: true });
@@ -1927,7 +1947,8 @@ async function handleApi(req, res, url) {
     const body = await readBody(req);
     try {
       const { generated } = applyConfigUpdate(body || {});
-      sendJson(res, 200, { ok: true, config: configForUi(), generated });
+      const oneTimeSecrets = pickOneTimeSecrets(readEnvFile(), generated);
+      sendJson(res, 200, { ok: true, config: configForUi(), generated, oneTimeSecrets });
     } catch (e) {
       throw httpError(400, e.message);
     }
@@ -1936,8 +1957,18 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && p === '/api/server/config/regenerate') {
     const body = await readBody(req);
     const scope = ['all', 'admin', 'keys'].includes(body.scope) ? body.scope : 'all';
-    regenerateSecrets(scope);
-    sendJson(res, 200, { ok: true, config: configForUi(), scope });
+    const values = regenerateSecrets(scope);
+    const envKeys = scope === 'admin'
+      ? ['ADMIN_PASSWORD', 'ADMIN_TOTP_SECRET']
+      : scope === 'keys'
+        ? ['JWT_SECRET', 'DATA_KEY']
+        : ['ADMIN_PASSWORD', 'ADMIN_TOTP_SECRET', 'JWT_SECRET', 'DATA_KEY'];
+    sendJson(res, 200, {
+      ok: true,
+      config: configForUi(),
+      scope,
+      oneTimeSecrets: pickOneTimeSecrets(values, envKeys),
+    });
     return true;
   }
   if (method === 'POST' && p === '/api/server/action') {

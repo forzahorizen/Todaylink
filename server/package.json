@@ -12,6 +12,8 @@
     "test:album": "node scripts/album.test.mjs",
     "version:check": "node scripts/version-check.mjs",
     "test:timezone": "node scripts/timezone-check.mjs",
+    "rekey": "node scripts/rekey.mjs",
+    "check:wording": "node scripts/check-wording.mjs",
     "stability": "node scripts/stability.mjs"
   },
   "dependencies": {

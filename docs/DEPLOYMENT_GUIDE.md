@@ -39,7 +39,7 @@
    - `ALLOW_REGISTRATION`：是否开放 App 端自助注册，默认 `false`（由后台统一开通账号更安全）。
    - `INITIAL_USER_PHONE` / `INITIAL_USER_PASSWORD`：首次启动自动创建的初始手机号 App 账号（默认示例号 `13800138000` + 随机密码）。
    - `ADMIN_PASSWORD` / `ADMIN_TOTP_SECRET`：管理后台超管密码与动态验证码密钥。
-   - `JWT_SECRET` / `DATA_KEY`：登录签名密钥与消息/备忘录 AES-256-GCM 加密密钥（**`DATA_KEY` 丢失会导致历史加密消息无法解密**）。
+   - `JWT_SECRET` / `DATA_KEY`：登录签名密钥与消息/备忘录的 **服务端字段级静态加密**密钥（AES-256-GCM，服务端可解密，**不是端到端加密**；`DATA_KEY` 丢失会导致历史加密消息无法解密）。
 2. 选择运行模式并点击启动：
    - **Docker 容器（推荐）**：App API 走 `8787`，管理后台走独立 HTTPS 回环端口 `https://127.0.0.1:18443/admin`。
    - **直接运行（Node.js）**：自动执行 `npm ci` + `npm run build` 并后台拉起 `node dist/index.js`，管理后台走 `http://127.0.0.1:8787/admin`。

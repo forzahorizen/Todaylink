@@ -10,10 +10,11 @@ All secrets are supplied by the deployer.  Nothing below contains a real key.
 | `PORT` | HTTP port, default 8787 |
 | `HTTP_BIND_HOST`, `HTTPS_BIND_HOST` | Bind addresses |
 | `JWT_SECRET` | Session/JWT signing secret; use a long random value |
-| `DATA_KEY` | AES-256-GCM field-encryption key; changing it without a migration makes old data unreadable |
+| `DATA_KEY` | AES-256-GCM **server-side field-encryption** key for messages/memos/album notes (server can decrypt; not end-to-end); changing it without migration makes old data unreadable. Rotate with `DATA_KEY_OLD` + `npm run rekey -- --apply` |
 | `REQUIRE_DATA_KEY` | Whether a data key is mandatory |
 | `DB_PATH` | SQLite file path |
 | `RETENTION_DAYS` | Data retention window |
+| `MESSAGE_TTL_DAYS` | Chat message retention in days (default 30; `0` disables message TTL) |
 | `CORS_ORIGIN` | Allowed browser origins |
 | `ALLOW_REGISTRATION` | Whether public registration is enabled |
 | `SMS_ENABLED`, `SMS_TEMPLATE_CODE`, `SMS_API_BASE`, `SMS_TIMEOUT_MS`, `SMS_VALID_MINUTES` | Optional phone + SMS-code login (`push.spug.cc` by default). Enabled when `SMS_ENABLED=1` and `SMS_TEMPLATE_CODE` is set; admin console → 配置中心 can override these at runtime (`app_config` keys `sms.*`) and takes effect immediately |

@@ -194,9 +194,10 @@ pairsRouter.post('/redeem', requireAuth, requireOwner, (req, res) => {
     db.prepare('INSERT INTO pairs (id, guardian_id, ward_id, status, created_at) VALUES (?,?,?,?,?)')
       .run(pairId, row.guardian_id, me, 'active', nowMs());
     db.prepare('UPDATE pair_codes SET used=1 WHERE code=?').run(code);
+    // P0：新配对默认零授权，用户需在客户端逐项显式开通（旧配对保留现状，等客户端升级后重新确认）
     const insertConsent = db.prepare(`
       INSERT INTO consents (pair_id, user_id, location, device, usage, calls, updated_at)
-      VALUES (?,?,1,1,1,1,?)
+      VALUES (?,?,0,0,0,0,?)
     `);
     insertConsent.run(pairId, row.guardian_id, nowMs());
     insertConsent.run(pairId, me, nowMs());

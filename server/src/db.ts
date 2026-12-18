@@ -706,6 +706,19 @@ CREATE TABLE IF NOT EXISTS admin_audit (
 CREATE INDEX IF NOT EXISTS idx_admin_audit_ts ON admin_audit(ts DESC);
 `);
 
+// 1.6.x 后台加固：TOTP 防重放 + 审计哈希链（老库 ALTER 补列，重复执行忽略）
+for (const ddl of [
+  'ALTER TABLE admin_users ADD COLUMN last_totp_step INTEGER NOT NULL DEFAULT 0',
+  "ALTER TABLE admin_audit ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE admin_audit ADD COLUMN entry_hash TEXT NOT NULL DEFAULT ''",
+]) {
+  try {
+    db.exec(ddl);
+  } catch {
+    /* 列已存在 */
+  }
+}
+
 /**
  * App 账号状态：后台「禁用」要真的让所有设备掉线，
  * 所以状态写在 users 上，由 auth.requireAuth 每次请求校验。
@@ -850,7 +863,7 @@ export function uuid(): string {
  * 存量明文加密迁移（幂等、分批、可重复跑）
  *
  * 上线 AES 之前入的消息和备忘录都是明文，第一次带 DATA_KEY 启动时一次性加密。
- * 已加密的行由 `NOT LIKE 'enc:v1:%'` 排除，所以重启多少次都不会二次加密
+ * 已加密的行由 `NOT LIKE 'enc:v%'` 排除（同时覆盖 v1 / v2），所以重启多少次都不会二次加密
  * —— 二次加密是不可逆的数据损坏（密文被当成明文再包一层）。
  *
  * 空串必须显式排除：空正文永远不满足 LIKE 条件，不排除就会每轮都选中同一批，
@@ -862,7 +875,7 @@ export function encryptLegacyText(): { messages: number; memos: number } {
   const done = { messages: 0, memos: 0 };
   if (!hasDataKey()) return done;
 
-  const enc = "enc:v1:";
+  const enc = "enc:v";
   const BATCH = 200;
 
   try {

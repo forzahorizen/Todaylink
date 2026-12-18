@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.6.6 — 2026-12-18
+
+### Android
+
+- Unify location-tier display: Home's sharing status and Settings' tier list now
+  read a single `LocationTiers` spec. Home no longer hardcodes `1 分钟 / 20 米`;
+  it shows the selected tier's real interval/distance (or `精准寻找 · 5 秒 / 3 米`).
+- Settings' balanced tier now shows `30 秒 / 15 米` (matching the tracker), and
+  the saver tier's initial interval is aligned to `60 秒 / 100 米` with
+  `SamplingPolicy`.
+- Bump to v1.6.6.20261218 (code 80); in-app release notes added.
+
+### Server (P0 hardening, still reports 1.5.7)
+
+- Security wording guard (`npm run check:wording`), `docs/SECURITY-MODEL.md`,
+  and `/api/health` `fieldEncryption` while keeping `encryption` for
+  compatibility. Removed the DATA_KEY fingerprint from startup logs.
+- Deploy platform no longer echoes saved secrets; secrets are write-only with
+  configured flag + fingerprint, and newly generated secrets are shown once.
+- Retention now also cleans `stay_events`, `device_display_locations`,
+  per-device daily tables, expired SMS codes and orphan upload files; chat
+  messages have a configurable `MESSAGE_TTL_DAYS` (default 30). `chat_retention=0`
+  clears existing server messages. New self-service APIs:
+  `DELETE /api/me/locations`, `DELETE /api/me/messages`,
+  `POST /api/me/delete-account`. Admin `/cleanup` shares the same retention
+  implementation and admin purge now removes memos, album data and files.
+- Field encryption writes `enc:v2:<kid>:...` (legacy `enc:v1` readable),
+  `scripts/rekey.mjs` re-encrypts the database during key rotation, and
+  decrypt failures distinguish `key_missing` vs `corrupt`.
+- Admin TOTP secrets are encrypted with `DATA_KEY`, TOTP replay is rejected via
+  `last_totp_step`, and admin audit rows are hash-chained (verify via
+  `/api/admin/audits` → `auditChain`).
+- `X-Forwarded-Port` is only trusted from loopback/private proxy peers; forged
+  headers on public ports can no longer reach admin paths. New pairs default to
+  zero scopes (existing pairs keep their saved scopes for compatibility).
+
 ## 1.6.5 — 2026-12-18
 
 ### Android

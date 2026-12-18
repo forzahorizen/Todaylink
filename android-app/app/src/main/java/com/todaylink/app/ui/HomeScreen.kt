@@ -52,6 +52,7 @@ import com.todaylink.app.BuildConfig
 import com.todaylink.app.core.AppPrefs
 import com.todaylink.app.core.GeoUtils
 import com.todaylink.app.core.TimeUtils
+import com.todaylink.app.track.LocationTiers
 import com.todaylink.app.ui.glass.GlassNavBarBottomSpace
 import com.todaylink.app.ui.glass.TlIcons
 import com.todaylink.app.ui.theme.BrandAmber
@@ -104,6 +105,9 @@ fun HomeScreen(
     /** 共享查看设备：顶部加一条只读提示 */
     readOnly: Boolean = false,
     myName: String,
+    /** 当前定位档位与精准寻找开关：首页共享文案直接读同一份规格，避免与设置页漂移 */
+    locationMode: String = "balanced",
+    seekPrecision: Boolean = false,
     onToggleTracking: (Boolean) -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenMap: () -> Unit,
@@ -122,6 +126,8 @@ fun HomeScreen(
     /** 用系统健康 App 补全今日步数（已授权→直接回灌；未授权→先去授权） */
     onBackfillSteps: () -> Unit = {},
 ) {
+    val tierSpec = LocationTiers.of(locationMode)
+    val sharingText = if (seekPrecision) "精准寻找 · 5 秒 / 3 米" else tierSpec.shortText
     // 首页可见时仍然拉一次数据：实时通道挂着但列表要重连后同步
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -243,7 +249,7 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        if (state.trackingEnabled) "对方可以看到你的实时位置 · 1 分钟 / 20 米" else "对方看不到你的实时位置",
+                        if (state.trackingEnabled) "对方可以看到你的实时位置 · $sharingText" else "对方看不到你的实时位置",
                         style = TlType.secDesc,
                         color = InkSoft,
                         maxLines = 2,
@@ -620,7 +626,7 @@ fun HomeScreen(
         }
 
         Text(
-            if (mapEnabled) "共享档位 1 分钟 / 20 米\n手机状态每分钟刷新 · 使用统计每 15 分钟刷新一次"
+            if (mapEnabled) "共享档位 $sharingText\n手机状态每分钟刷新 · 使用统计每 15 分钟刷新一次"
             else "手机状态每分钟刷新 · 使用统计每 15 分钟刷新一次",
             style = TlType.foot,
             color = InkFaint,

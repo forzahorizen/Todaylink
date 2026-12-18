@@ -1360,14 +1360,10 @@ class TrackingService : Service() {
      * 原来 balanced 允许 120 米的点，室内网络定位漂一下就会画到隔壁楼，
      * 现在 balanced 只收 60 米以内的点，宁可少一个点也不要一个错点。
      *
-     * 采样节奏：balanced 原为 60 秒 / 20 米，
-     * 地图上的位置更新偏慢，因此调整为更短间隔。
-     * 改成 30 秒 / 15 米：步行 1.4 m/s 时大约每 10 秒就够 15 米，
-     * 实际节奏由间隔决定，延迟砍半，耗电增加有限（网络点本来就在被动收）。
-     *
-     * - saver：仅网络定位，2 分钟 / 100 米
+     * 采样节奏（与界面文案、SamplingPolicy 保持一致）：
+     * - saver：仅网络定位，60 秒 / 100 米
      * - balanced（默认）：GPS+网络，30 秒 / 15 米
-     * - high：GPS+网络，15 秒 / 5 米，精确定位
+     * - high：GPS+网络，15 秒 / 5 米
      */
     /**
      * 精准寻找用的挡位：5 秒一次、精度门槛 3 米、GPS + 网络一起开。
@@ -1376,9 +1372,27 @@ class TrackingService : Service() {
     private val SEEK_MODE = TrackMode(5_000L, 3f, 0f, useGps = true, useNetwork = true)
 
     private fun resolveMode(mode: String): TrackMode = when (mode) {
-        "saver" -> TrackMode(120_000L, 100f, 180f, useGps = false, useNetwork = true)
-        "high" -> TrackMode(15_000L, 5f, 40f, useGps = true, useNetwork = true)
-        else -> TrackMode(30_000L, 15f, 60f, useGps = true, useNetwork = true)
+        "saver" -> TrackMode(
+            LocationTiers.SAVER.intervalMs,
+            LocationTiers.SAVER.minDistanceM,
+            180f,
+            useGps = false,
+            useNetwork = true,
+        )
+        "high" -> TrackMode(
+            LocationTiers.HIGH.intervalMs,
+            LocationTiers.HIGH.minDistanceM,
+            40f,
+            useGps = true,
+            useNetwork = true,
+        )
+        else -> TrackMode(
+            LocationTiers.BALANCED.intervalMs,
+            LocationTiers.BALANCED.minDistanceM,
+            60f,
+            useGps = true,
+            useNetwork = true,
+        )
     }
 
     companion object {

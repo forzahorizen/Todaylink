@@ -9,12 +9,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { authRouter, JWT_SECRET } from './auth';
 import { UPLOAD_DIR, encryptLegacyText } from './db';
-import { keyFingerprint, hasDataKey } from './crypto';
+import { hasDataKey } from './crypto';
 import { pairsRouter } from './pairs';
 import { devicesRouter } from './devices';
 import { albumRouter } from './album';
 import { apiRouter } from './routes';
 import { adminRouter, initAdmin } from './admin';
+import { meRouter } from './me';
 import { seedInitialUser } from './seed';
 import { initWebSocket } from './ws';
 import { wsStats } from './ws';
@@ -153,8 +154,18 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 /** 本机 8787 排障要看后台时，必须显式 LOOPBACK_ADMIN=1；默认不给这个后门 */
 const LOOPBACK_ADMIN = process.env.LOOPBACK_ADMIN === '1';
 
+function isTrustedProxyPeer(req: express.Request): boolean {
+  if (!TRUST_PROXY) return false;
+  const ip = String(req.socket.remoteAddress || '');
+  // 只信本机/内网反代送来的 X-Forwarded-Port；公网客户端伪造该头不再影响后台端口隔离
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
+    || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
+    || /^::ffff:10\./.test(ip) || /^::ffff:192\.168\./.test(ip)
+    || /^::ffff:172\.(1[6-9]|2\d|3[01])\./.test(ip);
+}
+
 function arrivedPortOf(req: express.Request): number {
-  if (TRUST_PROXY) {
+  if (isTrustedProxyPeer(req)) {
     const raw = String(req.headers['x-forwarded-port'] || '').split(',')[0].trim();
     if (/^\d{2,5}$/.test(raw)) return Number(raw);
   }
@@ -207,7 +218,8 @@ app.get('/api/health', (_req, res) => {
     updateBase: String(process.env.APK_UPDATE_BASE || '').trim(),
     // 安装包分发开关：线上恒为 false，供部署验收断言「没有对外分发入口」
     apkDistribution: APK_DISTRIBUTION,
-    // 字段加密算法名：只报算法，不报密钥指纹（指纹对外没有意义）
+    // 字段级静态加密（不是端到端）；保留 encryption 兼容旧客户端/后台，新增含义明确的字段名
+    fieldEncryption: hasDataKey() ? 'aes-256-gcm' : 'none',
     encryption: hasDataKey() ? 'aes-256-gcm' : 'none',
     uptimeSec: Math.round((Date.now() - STARTED_AT) / 1000),
     time: new Date().toISOString(),
@@ -237,7 +249,7 @@ if (hasDataKey()) {
   const t0 = Date.now();
   const moved = encryptLegacyText();
   console.log(
-    `[crypto] AES-256-GCM 已启用 · key=${keyFingerprint()} · ` +
+    `[crypto] AES-256-GCM 字段级加密已启用 · ` +
       `本次加密 消息 ${moved.messages} 条 / 备忘录 ${moved.memos} 条 · ${Date.now() - t0}ms`,
   );
 } else {
@@ -246,6 +258,7 @@ if (hasDataKey()) {
 
 app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/me', meRouter);
 app.use('/api/pairs', pairsRouter);
 // 多设备共享账号：设备列表 / 绑定申请审批 / 撤销
 app.use('/api/devices', devicesRouter);

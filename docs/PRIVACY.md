@@ -21,9 +21,13 @@ can revoke permissions in Android settings; some features then stop working.
 ## Server-side storage
 
 The backend stores data in its configured SQLite database and uploads directory
-for the configured retention window.  Album and message records may be encrypted
-at the field level when `DATA_KEY` is configured.  The source release contains no
-production database, uploads, credentials or user records.
+for the configured retention window.  Message bodies, memo contents, album notes
+and a few metadata fields are encrypted at the field level when `DATA_KEY` is
+configured; the key lives on the server, so the server can decrypt them.  This
+is not end-to-end encryption.  Location points/trips/stays and uploaded
+media are currently stored as plaintext (protected by access control and
+transport security).  See `docs/SECURITY-MODEL.md`.  The source release contains
+no production database, uploads, credentials or user records.
 
 ## Operator responsibilities
 

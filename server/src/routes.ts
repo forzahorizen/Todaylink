@@ -19,6 +19,7 @@ import { distanceMeters } from './tripdetect';
 import { simplifyTrackForDisplay } from './trackdisplay';
 import { MEMO_UPSERT_SQL, TRIP_UPSERT_SQL, STAY_UPSERT_SQL } from './upserts';
 import { looksLikeMime } from './mediaSniff';
+import { clearUserMessages } from './userData';
 
 /**
  * 带 seq 的推送：消息先入短期补发缓冲再发送。
@@ -804,7 +805,10 @@ apiRouter.put('/profile/chat-retention', requireAuth, requireOwner, (req, res) =
   const me = userIdOf(req);
   const enabled = req.body?.enabled !== false;
   db.prepare('UPDATE users SET chat_retention=? WHERE id=?').run(enabled ? 1 : 0, me);
-  res.json({ ok: true, chatRetention: enabled });
+  // 关闭留存时不能只影响「之后的新消息」：已有服务端聊天记录与附件一并清掉，
+  // 否则用户以为关了留存，历史仍安静地躺在服务器上。
+  const cleared = enabled ? null : clearUserMessages(me);
+  res.json({ ok: true, chatRetention: enabled, ...(cleared ? { cleared } : {}) });
 });
 
 /** 对方公开资料：聊天页顶部显示状态胶囊 */

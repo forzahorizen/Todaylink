@@ -24,6 +24,9 @@ import { clientIpOf } from './auth';
 import { notifyAdminLogin } from './mailer';
 import { healthOverview, recentHealthEvents } from './uploadhealth';
 import { readSmsSettings } from './sms';
+import { runRetentionCleanup } from './retention';
+import { purgeUserData } from './userData';
+import { decField, encField, hmacDataKey, isEncrypted } from './crypto';
 
 const SESSION_TTL = 8 * 60 * 60 * 1000;
 const SID_COOKIE = 'tl_admin_sid';
@@ -126,15 +129,32 @@ function totpCode(secret: string, counter: number): string {
   return String(n).padStart(6, '0');
 }
 
-/** 允许前后各一个 30 秒窗口，容忍手机与服务器轻微时钟偏差 */
-function verifyTotp(secret: string, code: string): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
+/** 允许前后各一个 30 秒窗口，容忍手机与服务器轻微时钟偏差；返回命中的 step（用于防重放） */
+function verifyTotpStep(secret: string, code: string): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
   const step = Math.floor(Date.now() / 30_000);
   for (const delta of [-1, 0, 1]) {
     const expected = Buffer.from(totpCode(secret, step + delta));
-    if (timingSafeEqual(expected, Buffer.from(code))) return true;
+    if (timingSafeEqual(expected, Buffer.from(code))) return step + delta;
   }
-  return false;
+  return null;
+}
+
+function totpSecretOf(row: any): string {
+  return decField(row?.totp_secret || '');
+}
+
+/** 老库 TOTP 密钥是明文：启动时用 DATA_KEY 原地加密（幂等） */
+function migrateTotpSecrets(): void {
+  try {
+    const rows = db.prepare('SELECT id, totp_secret FROM admin_users').all() as any[];
+    const upd = db.prepare('UPDATE admin_users SET totp_secret=? WHERE id=?');
+    for (const r of rows) {
+      if (r.totp_secret && !isEncrypted(r.totp_secret)) upd.run(encField(r.totp_secret), r.id);
+    }
+  } catch (e) {
+    console.warn('[admin] TOTP 密钥加密迁移失败:', (e as Error).message);
+  }
 }
 
 function dataDir(): string {
@@ -147,7 +167,10 @@ function dataDir(): string {
  */
 export function initAdmin(): void {
   const count = Number((db.prepare('SELECT COUNT(*) c FROM admin_users').get() as any)?.c || 0);
-  if (count > 0) return;
+  if (count > 0) {
+    migrateTotpSecrets();
+    return;
+  }
 
   const file = path.join(dataDir(), 'admin-init.json');
   let fromFile: any = {};
@@ -167,7 +190,7 @@ export function initAdmin(): void {
   db.prepare(`INSERT INTO admin_users
     (id, username, password_hash, totp_secret, status, created_at, last_login_at, password_rotated_at)
     VALUES (?,?,?,?,?,?,?,?)`)
-    .run(uuid(), ADMIN_USERNAME, bcrypt.hashSync(password, 12), secret, 'active', nowMs(), 0, nowMs());
+    .run(uuid(), ADMIN_USERNAME, bcrypt.hashSync(password, 12), encField(secret), 'active', nowMs(), 0, nowMs());
 
   const payload = {
     account: ADMIN_USERNAME,
@@ -208,16 +231,56 @@ function writeAudit(
   try {
     const actor = (req as AdminRequest).admin?.username
       || (req.body?.account ? String(req.body.account).slice(0, 40) : '匿名');
+    const last = db.prepare('SELECT entry_hash FROM admin_audit ORDER BY rowid DESC LIMIT 1').get() as any;
+    const prevHash = String(last?.entry_hash || '');
+    const row = {
+      id: uuid(),
+      ts: nowMs(),
+      actor,
+      action,
+      target_type: targetType,
+      target_id: String(targetId).slice(0, 120),
+      reason: String(reason || '').slice(0, 300),
+      ip: clientIp(req),
+      result,
+      detail: String(detail || '').slice(0, 500),
+    };
+    const entryHash = auditDigest(prevHash, row);
     db.prepare(`INSERT INTO admin_audit
-      (id, ts, actor, action, target_type, target_id, reason, ip, result, detail)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`)
-      .run(
-        uuid(), nowMs(), actor, action, targetType, String(targetId).slice(0, 120),
-        String(reason || '').slice(0, 300), clientIp(req), result, String(detail || '').slice(0, 500),
-      );
+      (id, ts, actor, action, target_type, target_id, reason, ip, result, detail, prev_hash, entry_hash)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(row.id, row.ts, row.actor, row.action, row.target_type, row.target_id,
+        row.reason, row.ip, row.result, row.detail, prevHash, entryHash);
   } catch (e) {
     console.error('[admin] audit write failed', e);
   }
+}
+
+function auditDigest(prevHash: string, r: any): string {
+  return hmacDataKey([
+    prevHash, r.id, r.ts, r.actor, r.action, r.target_type, r.target_id,
+    r.reason, r.ip, r.result, r.detail,
+  ].map((x) => String(x ?? '')).join('\n'));
+}
+
+function verifyAuditChain(): { ok: boolean; checked: number; brokenId: string } {
+  const rows = db.prepare('SELECT * FROM admin_audit ORDER BY rowid ASC').all() as any[];
+  let prev = '';
+  let started = false;
+  let checked = 0;
+  for (const r of rows) {
+    if (!r.entry_hash) {
+      if (started) return { ok: false, checked, brokenId: String(r.id) };
+      continue; // 升级前的历史行没有链哈希，跳过；新链从第一条带哈希的行开始
+    }
+    if (String(r.prev_hash || '') !== prev || auditDigest(prev, r) !== String(r.entry_hash)) {
+      return { ok: false, checked, brokenId: String(r.id) };
+    }
+    prev = String(r.entry_hash);
+    started = true;
+    checked += 1;
+  }
+  return { ok: true, checked, brokenId: '' };
 }
 
 /* ============================================================
@@ -341,7 +404,8 @@ adminRouter.post('/login', (req, res) => {
     .get(ADMIN_USERNAME, 'active') as any;
   const passwordOk = bcrypt.compareSync(password, row?.password_hash || DUMMY_HASH);
   const accountOk = account === ADMIN_USERNAME && Boolean(row);
-  const totpOk = row ? verifyTotp(row.totp_secret, code) : false;
+  const totpStep = row ? verifyTotpStep(totpSecretOf(row), code) : null;
+  const totpOk = totpStep !== null && totpStep > Number(row.last_totp_step || 0);
 
   if (!accountOk || !passwordOk || !totpOk) {
     recordFail(accKey, 'account');
@@ -360,7 +424,8 @@ adminRouter.post('/login', (req, res) => {
   recordSuccess(accKey);
   recordSuccess(ipKey);
   const csrf = issueSession(req, res, row.id);
-  db.prepare('UPDATE admin_users SET last_login_at=? WHERE id=?').run(nowMs(), row.id);
+  db.prepare('UPDATE admin_users SET last_login_at=?, last_totp_step=? WHERE id=?')
+    .run(nowMs(), totpStep, row.id);
   writeAudit(req, '登录', 'admin', row.username, '', 'ok');
   // 登录成功邮件通知：异步尽力而为，失败不影响登录
   notifyAdminLogin(clientIp(req), String(req.headers['user-agent'] || ''));
@@ -400,7 +465,7 @@ adminRouter.post('/rotate-password', requireAdmin, (req, res) => {
   const row = db.prepare('SELECT totp_secret FROM admin_users WHERE id=?').get(admin.id) as any;
   try {
     fs.writeFileSync(file, JSON.stringify({
-      account: ADMIN_USERNAME, password, totpSecret: row?.totp_secret || '',
+      account: ADMIN_USERNAME, password, totpSecret: decField(row?.totp_secret || ''),
       rotatedAt: new Date().toISOString(), note: '轮换后的一次性密码，保存后删除本文件',
     }, null, 2), { mode: 0o600 });
     try { fs.chmodSync(file, 0o600); } catch { /* Windows */ }
@@ -975,6 +1040,7 @@ adminRouter.get('/upload-health', requireAdmin, (req, res) => {
 
 adminRouter.get('/audits', requireAdmin, (_req, res) => {
   const rows = db.prepare('SELECT * FROM admin_audit ORDER BY ts DESC LIMIT 500').all() as any[];
+  const chain = verifyAuditChain();
   res.json({
     ok: true,
     audits: rows.map((a) => ({
@@ -982,6 +1048,7 @@ adminRouter.get('/audits', requireAdmin, (_req, res) => {
       target: [a.target_type, a.target_id].filter(Boolean).join(' · ') || '—',
       reason: a.reason || '—', ip: maskIp(String(a.ip || '')), ok: a.result === 'ok',
     })),
+    auditChain: chain,
   });
 });
 
@@ -1190,53 +1257,13 @@ adminRouter.post('/sms-config', requireAdmin, (req, res) => {
 adminRouter.post('/cleanup', requireAdmin, (req, res) => {
   const reason = requireReason(req, res);
   if (!reason) return;
-  const days = Math.max(1, Number(process.env.RETENTION_DAYS || 30));
-  const cutoffMs = Date.now() - days * 86_400_000;
-  // 日聚合表按北京时间日期键（与客户端 localDate 一致），不能用 UTC 的 toISOString
-  const cutoffDate = dateKey(cutoffMs);
-  let deleted = 0;
-  const tx = db.transaction(() => {
-    for (const [sql, param] of [
-      ['DELETE FROM location_points WHERE ts < ?', cutoffMs],
-      ['DELETE FROM trips WHERE end_ts < ?', cutoffMs],
-      ['DELETE FROM stays WHERE departure_ts < ?', cutoffMs],
-      ['DELETE FROM device_status WHERE ts < ?', cutoffMs],
-      ['DELETE FROM app_usage_daily WHERE date < ?', cutoffDate],
-      ['DELETE FROM unlock_daily WHERE date < ?', cutoffDate],
-      ['DELETE FROM call_stats_daily WHERE date < ?', cutoffDate],
-    ] as Array<[string, number | string]>) {
-      deleted += db.prepare(sql).run(param).changes;
-    }
-  });
-  tx();
-  writeAudit(req, '执行清理', 'data', `cutoff ${cutoffDate}`, reason, 'ok', `deleted=${deleted}`);
-  res.json({ ok: true, deleted });
+  const result = runRetentionCleanup();
+  const rows = Object.values(result.deleted).reduce((a, b) => a + b, 0);
+  const deleted = rows + result.filesRemoved;
+  writeAudit(req, '执行清理', 'data', `cutoff ${result.cutoffDate}`, reason, 'ok',
+    `rows=${rows} files=${result.filesRemoved}`);
+  res.json({ ok: true, deleted, rows, filesRemoved: result.filesRemoved, tables: result.deleted });
 });
-
-/**
- * 注销后 users 行留作「墓碑」，但不能再留任何个人数据。
- *
- * 为什么不能真删这一行：requireAuth 靠 users.status 拦截已签发的 JWT，
- * 行没了查询返回 undefined，旧令牌反而会被放行。保留 status='deleted'
- * 才能让所有设备和登录立即失效。
- * 列名从 PRAGMA 取，兼容线上任意迁移阶段的表结构；不是用户输入，无注入风险。
- */
-function anonymizeDeletedUser(uid: string, reason: string): void {
-  const keep = new Set(['id', 'created_at', 'status', 'status_reason', 'status_at',
-    'chat_retention', 'status_expires_at']);
-  const cols = (db.prepare('PRAGMA table_info(users)').all() as any[])
-    .map((c) => String(c.name))
-    .filter((c) => !keep.has(c));
-  const sets: string[] = [];
-  const vals: any[] = [];
-  for (const c of cols) {
-    if (c === 'account') { sets.push('account=?'); vals.push(`deleted_${uid}`); }
-    else sets.push(`${c}=''`);
-  }
-  sets.push("status='deleted'", 'status_reason=?', 'status_at=?');
-  vals.push(reason, nowMs(), uid);
-  db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id=?`).run(...vals);
-}
 
 /**
  * 执行注销：立即清除关联设备与服务器存储数据。要求 confirm 严格等于 'DELETE'。
@@ -1253,31 +1280,7 @@ adminRouter.post('/users/:id/purge', requireAdmin, (req, res) => {
   if (!u) { denied(res, req, '执行注销', req.params.id, '账号不存在'); return; }
   const uid = u.id;
   const maskedAccount = maskAccount(String(u.account || ''));
-  const devicesRemoved = Number((db.prepare('SELECT COUNT(*) c FROM device_sessions WHERE user_id=?').get(uid) as any).c) || 0;
-
-  const tx = db.transaction(() => {
-    const pairIds = (db.prepare('SELECT id FROM pairs WHERE guardian_id=? OR ward_id=?').all(uid, uid) as any[])
-      .map((p) => p.id);
-    // 聊天正文：配对内的全删，再按收发人兜底（防止历史残留的孤儿消息）
-    for (const pid of pairIds) {
-      db.prepare('DELETE FROM messages WHERE pair_id=?').run(pid);
-      db.prepare('DELETE FROM consents WHERE pair_id=?').run(pid);
-    }
-    db.prepare('DELETE FROM messages WHERE from_user=? OR to_user=?').run(uid, uid);
-    // 所有按 user_id 归属的业务表。stay_events 含坐标与地址，注销必须一并清掉
-    for (const t of ['location_points', 'trips', 'stays', 'stay_events', 'device_status',
-      'device_events', 'app_usage_daily', 'unlock_daily', 'call_stats_daily',
-      'usage_device_daily', 'unlock_device_daily', 'movement_daily', 'device_display_locations',
-      'device_sessions', 'device_requests']) {
-      try { db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(uid); } catch { /* 表可能无 user_id 列 */ }
-    }
-    // 配对码按 guardian_id 归属，不在上面的循环里
-    db.prepare('DELETE FROM pair_codes WHERE guardian_id=?').run(uid);
-    db.prepare('DELETE FROM consents WHERE user_id=?').run(uid);
-    db.prepare('DELETE FROM pairs WHERE guardian_id=? OR ward_id=?').run(uid, uid);
-    anonymizeDeletedUser(uid, reason);
-  });
-  tx();
+  const purged = purgeUserData(uid, reason);
 
   // 事务提交后立刻掐实时连接、抹在线痕迹，不等心跳 TTL 过期
   closeUserSockets(uid);
@@ -1285,6 +1288,8 @@ adminRouter.post('/users/:id/purge', requireAdmin, (req, res) => {
 
   done(res, req, '执行注销', 'user', `${uid} · ${maskedAccount}`, reason, {
     message: '关联设备、业务数据与账号个人字段已清除',
-    devicesRemoved,
+    devicesRemoved: purged.devicesRemoved,
+    pairsRemoved: purged.pairsRemoved,
+    filesRemoved: purged.filesRemoved,
   });
 });

@@ -77,6 +77,15 @@ async function req(method, url, body, opts = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.noCookies !== true && jar.size) headers.Cookie = cookieHeader();
   if (opts.csrf) headers['X-CSRF-Token'] = opts.csrf;
+  // 后台已加 TOTP 防重放：同一 30 秒窗口的码只能成功登录一次。
+  // 测试里会连续多次用当前码登录，这里在每个登录请求前清掉上一次的 step（可用 keepReplay 保留以测试重放）。
+  if (url === '/api/admin/login' && opts.keepReplay !== true) {
+    try {
+      const d = new Database(path.join(TMP, 'todaylink.db'));
+      d.prepare('UPDATE admin_users SET last_totp_step=0').run();
+      d.close();
+    } catch { /* 服务还没初始化完 / 库还没建 */ }
+  }
   const res = await fetch(BASE + url, {
     method, headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,

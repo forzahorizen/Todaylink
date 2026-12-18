@@ -87,8 +87,8 @@ android {
         // 1.0.16 聊天本地优先 | 1.0.17 定位质量 + 登录页服务器可配
         // 1.0.18 设备标识稳定化 + 自适应采样 | 1.0.19 应用内更新
         // 1.0.20 更新链路自检版 | 1.0.21(未发) 检查后自动弹窗 + 认回缓存包
-        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 79
-        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "v1.6.5.20261218"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 80
+        versionName = (project.findProperty("VERSION_NAME") as String?) ?: "v1.6.6.20261218"
         vectorDrawables { useSupportLibrary = true }
         // 地图 Key 使用高德地图开放平台（lbs.amap.com）的 Key，从 local.properties / -PAMAP_KEY 读取，避免硬编码进仓库
         // 注意：高德的 Key 是「按服务平台绑定」的，一个 Key 只能属于一个平台。

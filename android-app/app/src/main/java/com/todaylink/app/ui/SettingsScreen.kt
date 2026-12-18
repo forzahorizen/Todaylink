@@ -43,6 +43,7 @@ import com.todaylink.app.core.TimeUtils
 import com.todaylink.app.core.VersionCompat
 import com.todaylink.app.net.DeviceRequestDto
 import com.todaylink.app.net.DeviceSessionDto
+import com.todaylink.app.track.LocationTiers
 import com.todaylink.app.ui.glass.GlassNavBarBottomSpace
 import com.todaylink.app.ui.glass.TlIcons
 import com.todaylink.app.ui.glass.glassSurface
@@ -329,24 +330,24 @@ fun SettingsScreen(
         TodayCard {
             SectionTitle("定位档位", if (readOnly) "只读" else "三选一 · 即时生效")
             GearRow(
-                title = "省电",
-                desc = "仅网络定位 · 60 秒 / 100 米",
-                selected = settings.locationMode == "saver",
+                title = LocationTiers.SAVER.title,
+                desc = LocationTiers.SAVER.detail,
+                selected = settings.locationMode == LocationTiers.SAVER.wire,
                 enabled = !readOnly,
-            ) { onLocationMode("saver") }
+            ) { onLocationMode(LocationTiers.SAVER.wire) }
             GearRow(
-                title = "平衡",
-                desc = "GPS + 网络 · 30 秒 / 20 米",
-                selected = settings.locationMode == "balanced",
+                title = LocationTiers.BALANCED.title,
+                desc = LocationTiers.BALANCED.detail,
+                selected = settings.locationMode == LocationTiers.BALANCED.wire,
                 enabled = !readOnly,
-            ) { onLocationMode("balanced") }
+            ) { onLocationMode(LocationTiers.BALANCED.wire) }
             GearRow(
-                title = "高精度",
-                desc = "GPS 持续 · 15 秒 / 5 米",
-                selected = settings.locationMode == "high",
+                title = LocationTiers.HIGH.title,
+                desc = LocationTiers.HIGH.detail,
+                selected = settings.locationMode == LocationTiers.HIGH.wire,
                 enabled = !readOnly,
                 last = true,
-            ) { onLocationMode("high") }
+            ) { onLocationMode(LocationTiers.HIGH.wire) }
 
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
