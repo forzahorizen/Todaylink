@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.5 — 2026-12-18
+
+### Android
+
+- Restore the AMap-enabled full-map build: both AMap keys are read from the
+  local build configuration again and embedded in the APK (map, location,
+  trails and reverse geocoding work again).
+- Bump to v1.6.5.20261218 (code 79) so devices already running the accidental
+  v1.6.4 no-map build (code 78) receive the update; in-app release notes added.
+- Includes the v1.6.3 local data migration and v1.6.4 HTTPS-default fixes.
+
 ## 1.6.4 — 2026-12-18
 
 ### Android

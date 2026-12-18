@@ -70,6 +70,18 @@ private fun versionFamily(v: String): String {
 /** 严格按版本号降序排列：高版本在最上面 */
 private val RELEASES = listOf(
     Release(
+        version = "v1.6.5.20261218",
+        date = "2026-12-18",
+        title = "完整地图包恢复",
+        summary = "重新启用高德地图 Key，恢复完整地图包：地图底图、定位、轨迹与逆地理地址解析都回来了；同时保留本地数据迁移与默认 HTTPS 修复。",
+        notes = listOf(
+            ReleaseNote("恢复", "重新打包完整地图包：恢复地图底图、定位、轨迹与逆地理地址解析"),
+            ReleaseNote("修复", "升级后本地数据看起来被清空：自动迁移旧版本设置、登录状态、聊天/备忘录与事件记录"),
+            ReleaseNote("修复", "服务器地址不写协议时默认 https://，自建 HTTP 服务端仍可显式填写 http://IP:端口"),
+            ReleaseNote("修改", "版本号提升到 v1.6.5（code 79），已经安装过 1.6.4 无地图包的设备也能收到这次更新"),
+        ),
+    ),
+    Release(
         version = "v1.6.4.20261218",
         date = "2026-12-18",
         title = "登录地址修复",
