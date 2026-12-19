@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.todaylink.app.core.AppPrefs
 import com.todaylink.app.core.AppSettings
 import com.todaylink.app.core.ChatStore
+import com.todaylink.app.core.RuntimeHealthRecorder
 import com.todaylink.app.core.UpdateChecker
 import com.todaylink.app.data.AppDatabase
 import com.todaylink.app.data.LocationRepository
@@ -176,6 +177,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val context = getApplication<Application>()
             prefs.clearAuth()
+            RuntimeHealthRecorder.onMonitoringInactive(context)
             TrackingService.stop(context)
             state.update { it.copy(message = "已退出登录", error = false) }
         }

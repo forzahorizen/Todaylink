@@ -74,6 +74,7 @@ import com.todaylink.app.vm.AlbumViewModel
 import com.todaylink.app.vm.PartnerState
 import com.todaylink.app.vm.ChatUiState
 import com.todaylink.app.vm.ReportViewModel
+import com.todaylink.app.vm.RuntimeHealthViewModel
 import com.todaylink.app.vm.SettingsViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
@@ -111,6 +112,7 @@ private fun isPanelRoute(route: String?): Boolean =
     route == "map" || route == "permissions" || route == "timeline" ||
         route == "device" || route == "profile" || route == "profileEdit" ||
         route == "operations" || route == "chatSync" ||
+        route == "runtimeHealth" ||
         // 1.1.0：备忘录 / 表情包也是从侧边推入的全屏面板
         route == "memo" || route == "stickers"
 
@@ -197,6 +199,7 @@ fun AppNav(
     reportVm: ReportViewModel,
     settingsVm: SettingsViewModel,
     albumVm: AlbumViewModel,
+    runtimeHealthVm: RuntimeHealthViewModel,
 ) {
     val authState by authVm.state.collectAsStateWithLifecycle()
     val mainState by mainVm.state.collectAsStateWithLifecycle()
@@ -318,11 +321,13 @@ fun AppNav(
                 settingsState = settingsState,
                 albumState = albumState,
                 albumSupported = authState.albumSupported,
+                runtimeHealthSupported = authState.runtimeHealthSupported == true,
                 mainVm = mainVm,
                 historyVm = historyVm,
                 reportVm = reportVm,
                 settingsVm = settingsVm,
                 albumVm = albumVm,
+                runtimeHealthVm = runtimeHealthVm,
                 onLogout = {
                     authVm.logout()
                     settingsVm.logout()
@@ -342,11 +347,13 @@ private fun MainScaffold(
     albumState: com.todaylink.app.vm.AlbumUiState,
     /** null = 还没探活（先显示）；false = 服务端明确不支持相册 */
     albumSupported: Boolean?,
+    runtimeHealthSupported: Boolean,
     mainVm: MainViewModel,
     historyVm: HistoryViewModel,
     reportVm: ReportViewModel,
     settingsVm: SettingsViewModel,
     albumVm: AlbumViewModel,
+    runtimeHealthVm: RuntimeHealthViewModel,
     onLogout: () -> Unit,
 ) {
     val nav = rememberNavController()
@@ -641,6 +648,7 @@ private fun MainScaffold(
                 SettingsScreen(
                     settings = settings,
                     state = settingsState,
+                    runtimeHealthSupported = runtimeHealthSupported,
                     readOnly = mainState.readOnly,
                     devices = mainState.devices,
                     pendingDevices = mainState.pendingDevices,
@@ -652,6 +660,7 @@ private fun MainScaffold(
                     onRetention = settingsVm::setRetentionDays,
                     onChatRetention = settingsVm::setChatRetention,
                     onOpenPermissions = { nav.navigate("permissions") },
+                    onOpenRuntimeHealth = { nav.navigate("runtimeHealth") },
                     onOpenProfile = { nav.navigate("profile") },
                     onClearData = settingsVm::clearLocalData,
                     onLogout = onLogout,
@@ -715,6 +724,14 @@ private fun MainScaffold(
                 )
             }
             composable("permissions") {                PermissionGuideScreen(onBack = { nav.popBackStack() })
+            }
+            composable("runtimeHealth") {
+                val runtimeHealthState by runtimeHealthVm.state.collectAsStateWithLifecycle()
+                RuntimeHealthScreen(
+                    state = runtimeHealthState,
+                    onBack = { nav.popBackStack() },
+                    onRefresh = runtimeHealthVm::refresh,
+                )
             }
         }
         }

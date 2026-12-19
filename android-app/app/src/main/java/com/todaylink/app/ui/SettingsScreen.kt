@@ -50,6 +50,7 @@ import com.todaylink.app.ui.glass.glassSurface
 import com.todaylink.app.ui.theme.BrandAmber
 import com.todaylink.app.ui.theme.BrandAmberInk
 import com.todaylink.app.ui.theme.BrandBlue
+import com.todaylink.app.ui.theme.BrandBlueSoft
 import com.todaylink.app.ui.theme.BrandGreen
 import com.todaylink.app.ui.theme.BrandGreenInk
 import com.todaylink.app.ui.theme.BrandGreenSoft
@@ -80,10 +81,14 @@ import com.todaylink.app.vm.UpdateState
 fun SettingsScreen(
     settings: AppSettings,
     state: SettingsUiState,
+    /** 服务端支持后台稳定性聚合时才显示入口（老服务端隐藏，避免点进去 404） */
+    runtimeHealthSupported: Boolean = true,
     onLocationMode: (String) -> Unit,
     onSeekPrecision: (Boolean) -> Unit = {},
     onRetention: (Int) -> Unit,
     onOpenPermissions: () -> Unit,
+    /** 1.6.7：后台运行排查（我 / 对方 24 小时稳定性，精简页） */
+    onOpenRuntimeHealth: () -> Unit = {},
     /** 账号与配对行 → 当前用户个人主页 */
     onOpenProfile: () -> Unit = {},
     onClearData: () -> Unit,
@@ -411,12 +416,27 @@ fun SettingsScreen(
                 title = "打开权限引导",
                 desc = "缺哪一项、去哪开，逐条列出来",
                 value = null,
-                last = true,
+                last = !runtimeHealthSupported,
                 trailing = {
                     Icon(TlIcons.Chevron, contentDescription = null, tint = InkFaint, modifier = Modifier.size(14.dp))
                 },
                 onClick = onOpenPermissions,
             )
+            if (runtimeHealthSupported) {
+                SetRow(
+                    icon = TlIcons.Activity,
+                    iconTint = BrandBlue,
+                    iconBg = BrandBlueSoft,
+                    title = "后台运行排查",
+                    desc = "查看我与对方的 24 小时稳定性",
+                    value = null,
+                    last = true,
+                    trailing = {
+                        Icon(TlIcons.Chevron, contentDescription = null, tint = InkFaint, modifier = Modifier.size(14.dp))
+                    },
+                    onClick = onOpenRuntimeHealth,
+                )
+            }
         }
 
         /* ── 数据 ── */

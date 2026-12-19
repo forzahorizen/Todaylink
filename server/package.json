@@ -1,6 +1,6 @@
 {
   "name": "todaylink-server",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "private": true,
   "description": "TodayLink backend: location / trip / device status / usage sharing",
   "main": "dist/index.js",
@@ -14,7 +14,9 @@
     "test:timezone": "node scripts/timezone-check.mjs",
     "rekey": "node scripts/rekey.mjs",
     "check:wording": "node scripts/check-wording.mjs",
-    "stability": "node scripts/stability.mjs"
+    "stability": "node scripts/stability.mjs",
+    "test:runtime": "node scripts/runtime-health.test.mjs",
+    "test:runtime:e2e": "node scripts/runtime-health-e2e.test.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

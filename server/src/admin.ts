@@ -23,6 +23,7 @@ import { clearPresence } from './presence';
 import { clientIpOf } from './auth';
 import { notifyAdminLogin } from './mailer';
 import { healthOverview, recentHealthEvents } from './uploadhealth';
+import { adminRuntimeOverview } from './runtimehealth';
 import { readSmsSettings } from './sms';
 import { runRetentionCleanup } from './retention';
 import { purgeUserData } from './userData';
@@ -1010,6 +1011,7 @@ function buildBootstrap(): any {
     deletions,
     alerts,
     uploadHealth,
+    runtimeHealth: adminRuntimeOverview(now),
     sms,
   };
 }
@@ -1036,6 +1038,11 @@ adminRouter.get('/upload-health', requireAdmin, (req, res) => {
       events: recentHealthEvents(Number.isFinite(limit) ? limit : 50),
     },
   });
+});
+
+/** 后台运行稳定性：全账号 × 主设备 × 当天 24 小时聚合计数（不返回任何业务内容）。 */
+adminRouter.get('/runtime-health', requireAdmin, (_req, res) => {
+  res.json({ ok: true, data: adminRuntimeOverview(nowMs()) });
 });
 
 adminRouter.get('/audits', requireAdmin, (_req, res) => {

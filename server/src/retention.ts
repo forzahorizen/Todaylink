@@ -55,6 +55,8 @@ export function runRetentionCleanup(now = Date.now()): RetentionResult {
     if (messageCutoffMs > 0) del('messages', 'DELETE FROM messages WHERE ts < ?', messageCutoffMs);
     del('pair_codes', 'DELETE FROM pair_codes WHERE expires_at < ? OR used = 1', now - 24 * 60 * 60 * 1000);
     del('sms_codes', 'DELETE FROM sms_codes WHERE expires_at < ?', now);
+    // 后台稳定性只保留最近 7 天；纯聚合计数，不参与位置留存口径
+    del('runtime_health_hourly', 'DELETE FROM runtime_health_hourly WHERE local_date < ?', dateKey(now - 7 * 24 * 60 * 60 * 1000));
   });
   tx();
 

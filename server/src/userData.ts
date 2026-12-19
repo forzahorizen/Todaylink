@@ -181,7 +181,7 @@ export function purgeUserData(uid: string, reason: string): PurgeResult {
       'device_events', 'app_usage_daily', 'unlock_daily', 'call_stats_daily',
       'usage_device_daily', 'unlock_device_daily', 'movement_daily', 'device_display_locations',
       'device_sessions', 'device_requests', 'memos', 'upload_health', 'upload_health_events',
-      'location_push_daily']) {
+      'location_push_daily', 'runtime_health_hourly']) {
       try { db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(uid); } catch { /* 表可能不存在 */ }
     }
     try { db.prepare('DELETE FROM sms_codes WHERE phone=?').run(account); } catch { /* 表可能不存在 */ }

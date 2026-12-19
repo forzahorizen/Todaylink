@@ -504,6 +504,26 @@ class ApiClient(private val context: Context) {
             }
         }
 
+    /** 后台运行稳定性：只上报按小时的聚合计数，不上传日志/位置/聊天内容 */
+    suspend fun reportRuntimeHealth(request: RuntimeHealthReportRequest): Result<RuntimeHealthReportResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = json.encodeToString(RuntimeHealthReportRequest.serializer(), request)
+                parse(rawRequest("/api/runtime-health/report", "POST", body), RuntimeHealthReportResponse.serializer())
+            }
+        }
+
+    /** 读取当天「我 / 对方」24 小时稳定性（精简页面使用） */
+    suspend fun runtimeHealth(date: String, tzOffsetMinutes: Int): Result<RuntimeHealthResponse> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                parse(
+                    rawRequest("/api/runtime-health?date=$date&tzOffsetMinutes=$tzOffsetMinutes"),
+                    RuntimeHealthResponse.serializer(),
+                )
+            }
+        }
+
     // ---------- 聊天 ----------
 
     suspend fun sendMessage(

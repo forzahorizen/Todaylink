@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.6.7 — 2026-12-19
+
+### Android
+
+- Add Settings → 权限 →「后台运行排查」: a deliberately compact page with only
+  today's stability rate, 24 hourly bars for me / the other side, a compact
+  legend and a tap-for-details dialog (disconnect count, upload failures,
+  unresponsive time). Full rule explanations stay in the admin console.
+- Add local hourly aggregation (`RuntimeHealthRecorder`): heartbeat gaps beyond
+  the 6-minute grace period count as unresponsive; Uploader failures are
+  counted per background request; unexpected realtime WebSocket drops count as
+  explicit disconnects. Only aggregate counters are uploaded.
+- Add cached fallback (cache keyed by account) and hide the entry when
+  `/api/health` does not advertise `features.runtimeHealth`.
+- Bump to v1.6.7.20261219 (code 81).
+
+### Server (1.5.8)
+
+- Add `runtimeRules` / `runtimehealth`: hourly buckets in
+  `runtime_health_hourly`, `POST /api/runtime-health/report`,
+  `GET /api/runtime-health`, admin `GET /api/admin/runtime-health` and
+  `bootstrap.runtimeHealth`. Red if disconnect ≥ 1, upload failures ≥ 30 or
+  unresponsive ≥ 50% of observed time; amber for sub-threshold failures /
+  unresponsive; today's rate = green completed hours / completed hours.
+- Server-side fallback counts time after a device's last valid signal beyond
+  the grace period as unresponsive in real time (including across midnight);
+  returning devices reconcile with MAX merge.
+- Add admin「后台稳定性」page with full rules, rate/privacy definitions, all
+  accounts × 24 bars, filters/search, unreported state and per-hour drawers.
+- Hour buckets retain 7 days and are removed with account deletion. Add server
+  rule/storage tests and isolated end-to-end + browser checks.
+
 ## 1.6.6 — 2026-12-18
 
 ### Android

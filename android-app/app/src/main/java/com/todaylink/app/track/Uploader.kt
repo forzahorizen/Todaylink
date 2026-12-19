@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.todaylink.app.BuildConfig
 import com.todaylink.app.core.AppPrefs
+import com.todaylink.app.core.RuntimeHealthRecorder
 import com.todaylink.app.core.TimeUtils
 import com.todaylink.app.data.AppDatabase
 import com.todaylink.app.data.LocationRepository
@@ -22,6 +23,11 @@ class Uploader(private val context: Context) {
     private val repo = LocationRepository(AppDatabase.get(context))
     private val api = ApiClient(context)
     private val prefs = AppPrefs(context)
+
+    /** 后台稳定性只统计上传结果，不触碰任何上传内容；每次业务请求结束调用一次。 */
+    private fun recordUpload(success: Boolean) {
+        RuntimeHealthRecorder.onUploadAttempt(context, success)
+    }
 
     /**
      * 上传所有待同步数据；返回是否全部成功（单条失败保留标记，下轮重试）。
@@ -84,6 +90,7 @@ class Uploader(private val context: Context) {
 
             api.uploadBatch(request)
                 .onSuccess { resp ->
+                    recordUpload(resp.ok)
                     if (resp.ok) {
                         repo.markPointsUploaded(points.map { p -> p.id })
                         repo.markTripsUploaded(trips.map { t -> t.id })
@@ -93,7 +100,7 @@ class Uploader(private val context: Context) {
                         Log.w(TAG, "batch rejected by server (ok=false), keep pending: ${resp.message}")
                     }
                 }
-                .onFailure { allOk = false }
+                .onFailure { recordUpload(false); allOk = false }
         }
 
         /*
@@ -123,13 +130,14 @@ class Uploader(private val context: Context) {
                     },
                 ),
             ).onSuccess { resp ->
+                recordUpload(resp.ok)
                 if (resp.ok) {
                     repo.markStayEventsUploaded(stayEvents.map { e -> e.id })
                 } else {
                     allOk = false
                     Log.w(TAG, "stay events rejected (ok=false): ${resp.message}")
                 }
-            }.onFailure { allOk = false }
+            }.onFailure { recordUpload(false); allOk = false }
         }
 
         repo.unuploadedDeviceStatus(20).forEach { item ->
@@ -174,6 +182,7 @@ class Uploader(private val context: Context) {
                     ts = item.ts,
                 ),
             ).onSuccess { resp ->
+                recordUpload(resp.ok)
                 if (resp.ok) {
                     repo.markDeviceUploaded(listOf(item.id))
                 } else {
@@ -181,6 +190,7 @@ class Uploader(private val context: Context) {
                     Log.w(TAG, "device status rejected (ok=false): ${resp.message}")
                 }
             }.onFailure {
+                recordUpload(false)
                 allOk = false
             }
         }
@@ -194,6 +204,7 @@ class Uploader(private val context: Context) {
                 settings.deviceName.ifBlank { "安卓手机" },
             )
                 .onSuccess { resp ->
+                    recordUpload(resp.ok)
                     if (resp.ok) {
                         repo.markUsageUploaded(listOf(day.date))
                     } else {
@@ -201,7 +212,7 @@ class Uploader(private val context: Context) {
                         Log.w(TAG, "usage rejected (ok=false): ${resp.message}")
                     }
                 }
-                .onFailure { allOk = false }
+                .onFailure { recordUpload(false); allOk = false }
         }
 
         repo.unuploadedCalls(7).forEach { day ->
@@ -212,6 +223,7 @@ class Uploader(private val context: Context) {
                 missed = day.missed,
                 totalDurationMs = day.totalDurationMs,
             ).onSuccess { resp ->
+                recordUpload(resp.ok)
                 if (resp.ok) {
                     repo.markCallsUploaded(listOf(day.date))
                 } else {
@@ -219,6 +231,7 @@ class Uploader(private val context: Context) {
                     Log.w(TAG, "calls rejected (ok=false): ${resp.message}")
                 }
             }.onFailure {
+                recordUpload(false)
                 allOk = false
             }
         }
@@ -234,6 +247,7 @@ class Uploader(private val context: Context) {
                 val distM = steps * DailySteps.STEP_LENGTH_M
                 api.postMovement(date, steps, distM, settings.deviceId)
                     .onSuccess { resp ->
+                        recordUpload(resp.ok)
                         if (resp.ok) {
                             lastMovementDate = date
                             lastMovementSteps = steps
@@ -242,7 +256,7 @@ class Uploader(private val context: Context) {
                             Log.w(TAG, "movement rejected (ok=false): ${resp.message}")
                         }
                     }
-                    .onFailure { allOk = false }
+                    .onFailure { recordUpload(false); allOk = false }
             }
         }
 
@@ -259,6 +273,7 @@ class Uploader(private val context: Context) {
             }
             api.postEvents(batch)
                 .onSuccess { resp ->
+                    recordUpload(resp.ok)
                     if (resp.ok) {
                         com.todaylink.app.core.DeviceEventStore(context)
                             .markUploaded(pendingEvents.map { it.id })
@@ -268,6 +283,7 @@ class Uploader(private val context: Context) {
                     }
                 }
                 .onFailure { e ->
+                    recordUpload(false)
                     // 旧服务端没有这个接口：别每 15 分钟再撞一次 404
                     if (e.message?.contains("接口不存在") == true) {
                         eventsUnsupported = true

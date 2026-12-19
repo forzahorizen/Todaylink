@@ -24,6 +24,7 @@ import { startTripBackfillJob } from './tripbackfill';
 import { startAliveWatchdog } from './alive';
 import { startUploadHealthJob } from './uploadhealth';
 import { readSmsConfig } from './sms';
+import { runtimeHealthRouter } from './runtimehealth';
 
 // ---- 版本号：以 package.json 为唯一来源，/api/health 直接暴露给客户端做兼容判断 ----
 function readVersion(): string {
@@ -64,6 +65,8 @@ const FEATURES = {
    * 服务端没升级时整块隐藏，而不是让用户点进去再看到 404。
    */
   album: true,
+  // 1.6.7：设备主动上报的后台运行稳定性小时桶（App 设置 → 后台运行排查）
+  runtimeHealth: true,
 };
 const STARTED_AT = Date.now();
 
@@ -260,6 +263,7 @@ app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/me', meRouter);
 app.use('/api/pairs', pairsRouter);
+app.use('/api/runtime-health', runtimeHealthRouter);
 // 多设备共享账号：设备列表 / 绑定申请审批 / 撤销
 app.use('/api/devices', devicesRouter);
 // 相册库（M1）：pair 鉴权的共享照片，只存服务器、不落系统相册

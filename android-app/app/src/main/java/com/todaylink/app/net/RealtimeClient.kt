@@ -3,6 +3,7 @@ package com.todaylink.app.net
 import com.todaylink.app.core.AlbumEvents
 import com.todaylink.app.core.AlbumRealtime
 import com.todaylink.app.core.HttpClients
+import com.todaylink.app.core.RuntimeHealthRecorder
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -729,6 +730,14 @@ class RealtimeClient(private val context: Context) {
         private val serverUrl: String,
         private val token: String,
     ) : WebSocketListener() {
+        private var unexpectedDropNoted = false
+
+        /** 只记「已连接后非预期断开」一次：握手失败、主动停止、401/403 与对端正常关闭都不算。 */
+        private fun noteUnexpectedDrop(wasOnline: Boolean) {
+            if (!wasOnline || unexpectedDropNoted) return
+            unexpectedDropNoted = true
+            runCatching { RuntimeHealthRecorder.onDisconnect(context) }
+        }
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
             val resumed: Boolean
@@ -755,10 +764,12 @@ class RealtimeClient(private val context: Context) {
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            synchronized(lock) {
+            val wasOnline = synchronized(lock) {
                 if (gen != generation) return
+                val online = _status.value == RealtimeStatus.Online
                 socket = null
                 connecting = false
+                online
             }
             val code = response?.code
             Log.w(TAG, "failure gen=$gen code=$code ${t.javaClass.simpleName}: ${t.message}")
@@ -766,14 +777,17 @@ class RealtimeClient(private val context: Context) {
                 failPermanently(gen)
                 return
             }
+            noteUnexpectedDrop(wasOnline)
             scheduleReconnect(gen, serverUrl, token)
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-            synchronized(lock) {
+            val wasOnline = synchronized(lock) {
                 if (gen != generation) return
+                val online = _status.value == RealtimeStatus.Online
                 socket = null
                 connecting = false
+                online
             }
             Log.d(TAG, "closed gen=$gen code=$code reason=$reason")
             // 1000 = 正常关闭；4001~4003 = 会话被撤销 / 被别的设备接手踢下线。
@@ -782,6 +796,7 @@ class RealtimeClient(private val context: Context) {
                 failPermanently(gen)
                 return
             }
+            noteUnexpectedDrop(wasOnline)
             scheduleReconnect(gen, serverUrl, token)
         }
     }

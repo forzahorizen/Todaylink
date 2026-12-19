@@ -14,6 +14,7 @@ import com.todaylink.app.core.ChatPresence
 import com.todaylink.app.core.ChatSync
 import com.todaylink.app.core.ChatStore
 import com.todaylink.app.core.ScreenTimeline
+import com.todaylink.app.core.RuntimeHealthRecorder
 import com.todaylink.app.net.ApiClient
 import com.todaylink.app.notify.ChatNotifier
 import com.todaylink.app.net.preview
@@ -138,11 +139,19 @@ class HeartbeatReceiver : BroadcastReceiver() {
              * 醒来先收一次口把这段时间的事件装进队列，再补传。
              */
             runCatching { DeviceEventCollector(app).collectAppEvents() }
-            val uploadOk = runCatching { Uploader(app).uploadPending() }.isSuccess
+            val uploadOk = runCatching { Uploader(app).uploadPending() }.getOrDefault(false)
+            // 后台稳定性：只有至少一条网络链路成功才算「有响应」；都失败则不更新存活点，
+            // 让未响应继续按宽限期累计，下一次成功心跳会一次性补记这段间隔。
+            if (presenceOk || uploadOk) {
+                RuntimeHealthRecorder.onAlive(app)
+            }
             Log.i(
                 TAG,
                 "heartbeat presence=$presenceOk upload=$uploadOk @${System.currentTimeMillis()}",
             )
+        } else {
+            // 主动关闭后台守护 / 退出登录：停止观测，不把暂停时间算成未响应
+            RuntimeHealthRecorder.onMonitoringInactive(app)
         }
         /*
          * 对方存活检查不跟着 trackingEnabled 走：
@@ -162,6 +171,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
              * 主动拉一次增量，把「发了不推送」兜住。
              */
             checkNewMessages(app, settings)
+            // 把本机小时桶（含当前小时的暂定数据）汇总上报；失败不打扰用户，下一次心跳重试
+            runCatching { RuntimeHealthRecorder.reportSnapshot(app) }
         }
     }
 

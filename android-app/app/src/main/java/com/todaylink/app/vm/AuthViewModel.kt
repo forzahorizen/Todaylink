@@ -54,6 +54,8 @@ data class AuthUiState(
      * false = 服务端明确不支持 → 底部导航里不出现「相册」。
      */
     val albumSupported: Boolean? = null,
+    /** 服务端是否支持后台稳定性小时桶（features.runtimeHealth）；老服务端隐藏入口 */
+    val runtimeHealthSupported: Boolean? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
@@ -336,6 +338,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 smsSupported = h.features?.smsLogin == true,
                 // 老服务端没有 features.album 这个字段 → false → 底部导航不出现「相册」
                 albumSupported = h.features?.album == true,
+                runtimeHealthSupported = h.features?.runtimeHealth == true,
             )
         }
     }

@@ -52,12 +52,14 @@
     pUsers: 1,
     pDevices: 1,
     pAudits: 1,
+    runtimeFilter: 'all',
     toastTimer: null,
   };
 
   const NAV = [
     { group: '运行', items: [
       { id: 'dashboard', label: '总览', icon: 'grid' },
+      { id: 'runtime', label: '后台稳定性', icon: 'activity' },
       { id: 'users', label: '账号', icon: 'users' },
       { id: 'devices', label: '设备与会话', icon: 'phone' },
       { id: 'pairs', label: '配对与授权', icon: 'link' },
@@ -76,6 +78,7 @@
 
   const TITLES = {
     dashboard: ['总览', '服务状态、上报量与待处理事项'],
+    runtime: ['后台稳定性', '设备按小时上报的断开、上传失败与未响应聚合，不包含位置或聊天内容'],
     users: ['账号', '查询、禁用、强制下线与注销'],
     devices: ['设备与会话', '主设备 / 共享设备、会话撤销、标识迁移'],
     pairs: ['配对与授权', '配对关系与四项授权范围（后台不代审批）'],
@@ -281,14 +284,18 @@
 
   /* ---------------- 侧栏 / 顶栏 ---------------- */
   function renderSidebar() {
+    const runtimeAlerts = Number((DATA.runtimeHealth && DATA.runtimeHealth.summary && DATA.runtimeHealth.summary.currentRed) || 0);
     const nav = NAV.map((g) => `
       <div class="nav-group">${esc(g.group)}</div>
       <nav class="nav">
-        ${g.items.map((it) => `
+        ${g.items.map((it) => {
+          const badge = it.id === 'runtime' ? runtimeAlerts : it.badge;
+          return `
           <a class="nav-item ${state.page === it.id ? 'active' : ''}" href="#/${it.id}" data-act="nav" data-page="${it.id}">
             ${icon(it.icon)}<span>${esc(it.label)}</span>
-            ${it.badge ? `<i class="badge">${it.badge}</i>` : ''}
-          </a>`).join('')}
+            ${badge ? `<i class="badge">${badge}</i>` : ''}
+          </a>`;
+        }).join('')}
       </nav>`).join('');
 
     $('#sidebar').innerHTML = `
@@ -972,9 +979,272 @@
       </div>`;
   }
 
+  /* ---------------- 页面：后台稳定性 ---------------- */
+  const RT_STATUS = {
+    green: ['稳定', 'green'],
+    amber: ['提醒', 'amber'],
+    red: ['不稳定', 'red'],
+    gray: ['无数据', 'gray'],
+    future: ['未开始', 'gray'],
+  };
+
+  function rtDuration(sec) {
+    const total = Math.max(0, Math.round(Number(sec) || 0));
+    if (total === 0) return '0 秒';
+    if (total < 60) return `${total} 秒`;
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return s ? `${m} 分 ${s} 秒` : `${m} 分钟`;
+  }
+
+  function rtPct(value) {
+    return `${(Math.max(0, Number(value) || 0) * 100).toFixed(1)}%`;
+  }
+
+  function rtReason(h) {
+    if (h.status === 'green') return '三项检查均未触发红线';
+    if (h.status === 'future') return '尚未开始记录';
+    if (h.status === 'gray') return '尚未收到设备上报';
+    const parts = [];
+    if (h.triggers && h.triggers.disconnect) parts.push(`发生 ${h.disconnectCount} 次明确断开`);
+    if (h.triggers && h.triggers.upload) parts.push(`上传失败 ${h.uploadFailed} 次`);
+    if (h.triggers && h.triggers.unresponsive) parts.push(`未响应 ${rtDuration(h.unresponsiveSec)}（占已观测 ${rtPct(h.ratio)}）`);
+    if (h.status === 'amber') {
+      if (h.uploadFailed > 0) parts.push(`上传失败 ${h.uploadFailed} 次`);
+      if (h.unresponsiveSec > 0) parts.push(`未响应 ${rtDuration(h.unresponsiveSec)}（占已观测 ${rtPct(h.ratio)}）`);
+    }
+    return parts.join('；') || '—';
+  }
+
+  function rtAdvice(h) {
+    if (h.status === 'green') return '此时段没有需要处理的异常。';
+    if (h.status === 'future') return '该小时尚未开始，不计入稳定率。';
+    if (h.status === 'gray') return '尚未收到该小时的上报。无数据不等于正常，也不进入稳定率分母；请检查设备是否在运行新版本客户端、是否开启后台守护以及网络是否可达。';
+    if (h.status === 'amber') {
+      if (h.uploadFailed > 0 && h.unresponsiveSec > 0) return '目前未达红线，可先观察下一小时；若上传失败或未响应继续扩大，再检查网络、服务器响应与系统后台保活。';
+      if (h.uploadFailed > 0) return '上传失败次数尚未达到 30 次，可先观察；同时留意设备上传队列是否继续积压以及服务端响应是否变慢。';
+      return '未响应时长尚未达到已观测时长的 50%，可先观察；若继续扩大，优先检查设备电池优化、自启动与后台高耗电权限。';
+    }
+    if (h.triggers && h.triggers.disconnect) return '出现明确断开。先确认设备网络切换（Wi-Fi / 移动数据）、服务器可达性与后台进程是否被系统冻结。';
+    if (h.triggers && h.triggers.upload) return '上传失败达到上限。先检查设备网络质量、服务端响应与上传队列积压情况，并确认失败数据保留在本地等待重试。';
+    return '未响应达到已观测时长的 50%。优先检查设备电池优化、自启动、后台高耗电权限与厂商清理策略，确认系统没有冻结应用。';
+  }
+
+  function rtTooltip(h) {
+    const [label] = RT_STATUS[h.status] || ['—'];
+    const prefix = `${h.label}${h.isCurrent ? '（进行中）' : ''} · ${label}`;
+    if (h.status === 'future') return `${prefix}，尚未开始`;
+    if (h.status === 'gray') return `${prefix}，尚未收到上报`;
+    if (h.status === 'green') return `${prefix}，三项检查通过`;
+    return `${prefix}：${rtReason(h)}`;
+  }
+
+  function rtBar(u, h) {
+    const [label, tone] = RT_STATUS[h.status] || ['无数据', 'gray'];
+    const fill = h.status === 'future' || h.status === 'gray' ? 0 : Math.min(100, (Number(h.observedSec) || 0) / 3600 * 100);
+    const aria = `${u.name} ${h.label}${h.isCurrent ? ' 进行中' : ''} ${label}${h.status === 'green' || h.status === 'future' || h.status === 'gray' ? '' : '，' + rtReason(h)}`;
+    return `<button type="button" class="rt-bar-btn" data-act="runtime-open" data-key="${esc(u.uid)}|${h.hour}" title="${esc(rtTooltip(h))}" aria-label="${esc(aria)}">
+      <span class="rt-bar ${tone}" data-current="${h.isCurrent ? '1' : '0'}"><i style="height:${fill.toFixed(2)}%"></i></span>
+    </button>`;
+  }
+
+  function rtLegend() {
+    return `<div class="rt-legend" aria-label="颜色图例">
+      <span><i class="rt-sw green"></i>稳定</span>
+      <span><i class="rt-sw amber"></i>提醒</span>
+      <span><i class="rt-sw red"></i>不稳定</span>
+      <span><i class="rt-sw gray"></i>无数据 / 未开始</span>
+    </div>`;
+  }
+
+  function pageRuntime() {
+    const rt = DATA.runtimeHealth || { date: '', generatedAt: 0, rules: {}, summary: {}, users: [] };
+    const rules = rt.rules || {};
+    const s = rt.summary || {};
+    const all = Array.isArray(rt.users) ? rt.users : [];
+    const q = state.q.trim().toLowerCase();
+    const hasIssue = (u) => (u.hours || []).some((h) => h.status === 'red' || h.status === 'amber');
+    const counts = {
+      all: all.length,
+      issues: all.filter(hasIssue).length,
+      reported: all.filter((u) => u.available).length,
+      unreported: all.filter((u) => !u.available).length,
+    };
+    const filter = state.runtimeFilter || 'all';
+    const users = all.filter((u) => {
+      if (filter === 'issues' && !hasIssue(u)) return false;
+      if (filter === 'reported' && !u.available) return false;
+      if (filter === 'unreported' && u.available) return false;
+      if (!q) return true;
+      return `${u.name || ''} ${u.account || ''} ${u.deviceName || ''} ${u.platform || ''}`.toLowerCase().indexOf(q) >= 0;
+    });
+    const chips = [
+      ['all', '全部', counts.all],
+      ['issues', '有异常或提醒', counts.issues],
+      ['reported', '已上报', counts.reported],
+      ['unreported', '未上报', counts.unreported],
+    ];
+
+    const accountRow = (u) => {
+      const current = (u.hours || []).find((h) => h.isCurrent);
+      let stateLabel = '已有上报';
+      let stateTone = 'gray';
+      if (!u.available) {
+        stateLabel = '未上报'; stateTone = 'gray';
+      } else if (current && current.status === 'green') {
+        stateLabel = '当前稳定'; stateTone = 'green';
+      } else if (current && current.status === 'amber') {
+        stateLabel = '当前提醒'; stateTone = 'amber';
+      } else if (current && current.status === 'red') {
+        stateLabel = '当前异常'; stateTone = 'red';
+      }
+      const platform = String(u.platform || '').toLowerCase() === 'android' ? 'Android' : (u.platform || '平台未知');
+      return `<article class="rt-account ${u.available ? '' : 'is-empty'}">
+        <div class="rt-account-main">
+          <span class="cell-ava">${esc((u.name || '?').slice(0, 1))}</span>
+          <div class="rt-account-text">
+            <b>${esc(u.name || '未命名账号')}</b>
+            <span>${esc(u.account || '')}</span>
+            <span class="rt-device">${esc(u.deviceName || '未绑定设备')} · ${esc(platform)}${u.appVersion ? ' · ' + esc(u.appVersion) : ''}</span>
+          </div>
+        </div>
+        <div class="rt-account-side">
+          <div>${pill(stateLabel, stateTone, true)}</div>
+          <div class="rt-rate"><b>${u.rate == null ? '—' : Number(u.rate).toFixed(1) + '%'}</b><span>今日稳定率</span></div>
+          <div class="rt-counts">绿 ${Number(u.greenHours) || 0} · 提醒 ${Number(u.amberHours) || 0} · 异常 ${Number(u.redHours) || 0}</div>
+        </div>
+        <div class="rt-chart">
+          <div class="rt-bars" role="group" aria-label="${esc(u.name || '账号')}的 24 小时稳定性">${(u.hours || []).map((h) => rtBar(u, h)).join('')}</div>
+          <div class="rt-axis" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+          <div class="rt-chart-foot"><span>每格 1 小时 · 点按查看详情</span><span>${u.updatedAt ? '更新于 ' + esc(fmtBj(u.updatedAt)) : '尚无上报'}</span></div>
+        </div>
+      </article>`;
+    };
+
+    return `
+      <div class="grid g4">
+        ${statCard('已上报设备', `${Number(s.reported) || 0}<u> / ${Number(s.devices) || 0}</u>`, '台', `覆盖 ${Number(s.accounts) || 0} 个账号 · 统计日 ${rt.date || '—'}`, null, 'phone')}
+        ${statCard('当前异常', Number(s.currentRed) || 0, '段', s.currentRed > 0 ? '当前小时已触发红线，需要优先排查' : '当前小时暂无触发红线的设备', null, 'alert')}
+        ${statCard('当前提醒', Number(s.currentAmber) || 0, '段', s.currentAmber > 0 ? '当前小时有波动但尚未达到红线' : '当前小时暂无提醒', null, 'bell')}
+        ${statCard('已结束稳定时段', Number(s.greenHours) || 0, '段', `已结束时段中 提醒 ${Number(s.amberHours) || 0} 段 · 异常 ${Number(s.redHours) || 0} 段`, null, 'activity')}
+      </div>
+
+      <section class="card mt rt-rules-card">
+        <div class="card-head">
+          <h2>判定规则与数据口径</h2>
+          <span class="sub">三条红线任意一条成立即红条 · 边界值取等号 · 当前小时不封桶</span>
+        </div>
+        <div class="card-body">
+          <div class="rt-rule-grid">
+            <div class="rt-rule red">
+              <span class="rt-rule-no">1</span>
+              <div><b>出现明确断开 <em>≥ ${Number(rules.disconnectLimit) || 1} 次</em></b>
+                <p>实时连接从「已连接」变为「断开」记 1 次。同一段离线持续重试不重复累加；用户主动暂停、退出登录、正常换代不算。</p></div>
+            </div>
+            <div class="rt-rule red">
+              <span class="rt-rule-no">2</span>
+              <div><b>上传失败达到上限 <em>≥ ${Number(rules.uploadFailLimit) || 30} 次</em></b>
+                <p>本小时后台业务上传的失败尝试累计：网络错误、HTTP 非 2xx、HTTP 2xx 但业务返回 <code>ok:false</code> 都算失败；成功补传不撤销已发生的失败记录。</p></div>
+            </div>
+            <div class="rt-rule red">
+              <span class="rt-rule-no">3</span>
+              <div><b>未响应时长达到一半 <em>≥ ${Math.round((Number(rules.unresponsiveRatio) || 0.5) * 100)}%</em></b>
+                <p>未响应时长 ÷ 本小时已观测时长 ≥ 50%。完整小时即 30 分钟；进行中的小时按当前已观测时长计算，例如已观测 37 分钟，18 分 30 秒即触发。超过宽限期没有有效心跳 / 保活上报的时段计入未响应。</p></div>
+            </div>
+          </div>
+          <div class="rt-rule-meta">
+            <div class="rt-legend-box">
+              <div class="rt-legend-title">其他颜色</div>
+              ${rtLegend()}
+              <div class="rt-legend-note"><b>琥珀（提醒）</b>：未触发红线，但上传失败 1–${(Number(rules.uploadFailLimit) || 30) - 1} 次或出现未响应（未达 50%）。<b>灰色</b>：尚未开始或未收到上报，无数据不等于稳定。</div>
+            </div>
+            <div class="rt-formula-box">
+              <div class="rt-legend-title">今日稳定率</div>
+              <p><b>绿色已结束小时数 ÷ 已结束且有判定结果的小时数。</b> 提醒和异常小时都不算稳定；当前进行中的小时参与实时状态与「当前异常 / 当前提醒」统计，但不进入稳定率分子分母；未开始、未上报也不进入分母。</p>
+            </div>
+          </div>
+          <div class="sec-note rt-source-note">${icon('shield')}<div><b>数据来源与隐私：</b>聚合摘要由设备端在本机累计后上报，服务端按设备 / 日期 / 小时保存；只包含断开、上传尝试与失败、已观测与未响应秒数及版本信息，<b>不接收位置、聊天内容、截图或原始日志</b>。小时桶仅保留最近 7 天；时间口径为北京时间，当前小时以服务器时间判定。</div></div>
+        </div>
+      </section>
+
+      <section class="card mt">
+        <div class="card-head">
+          <h2>账号设备 · 今日 24 小时</h2>
+          <span class="sub">${esc(rt.date || '')} · 每格 1 小时 · 点击任意时段查看判定明细</span>
+        </div>
+        <div class="chipbar">
+          ${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? 'active' : ''}" data-act="runtime-filter" data-v="${id}">${esc(label)} <b>${n}</b></button>`).join('')}
+        </div>
+        <div class="rt-list-head">
+          ${rtLegend()}
+          <span class="rt-list-hint">${icon('search', 12)} 右上角可搜索账号 / 设备</span>
+        </div>
+        <div class="card-body rt-list-body">
+          ${users.length ? users.map(accountRow).join('') : emptyBox('没有符合条件的账号', '调整筛选或搜索关键词；未上报设备不会显示成稳定')}
+        </div>
+      </section>`;
+  }
+
+  function openRuntimeHour(key) {
+    const raw = String(key || '');
+    const at = raw.lastIndexOf('|');
+    const uid = at > 0 ? raw.slice(0, at) : '';
+    const hour = Number(at > 0 ? raw.slice(at + 1) : -1);
+    const rt = DATA.runtimeHealth || {};
+    const u = (rt.users || []).find((x) => x.uid === uid);
+    if (!u) return;
+    const h = (u.hours || []).find((x) => Number(x.hour) === hour);
+    if (!h) return;
+    const [label, tone] = RT_STATUS[h.status] || ['—', 'gray'];
+    const hasData = h.status !== 'future' && h.status !== 'gray';
+    const checks = [];
+    if (hasData) {
+      checks.push({
+        tone: h.triggers && h.triggers.disconnect ? 'hit' : 'ok',
+        text: h.triggers && h.triggers.disconnect ? `触发：发生 ${h.disconnectCount} 次明确断开（红线 ≥ 1 次）` : '断开 0 次（未触发）',
+      });
+      if (Number(h.uploadFailed) >= 30) checks.push({ tone: 'hit', text: `触发：上传失败 ${h.uploadFailed} 次（红线 ≥ 30 次）` });
+      else if (Number(h.uploadFailed) > 0) checks.push({ tone: 'warn', text: `未触发：上传失败 ${h.uploadFailed} 次（红线 ≥ 30 次）` });
+      else checks.push({ tone: 'ok', text: '上传失败 0 次（未触发）' });
+      if (h.triggers && h.triggers.unresponsive) checks.push({ tone: 'hit', text: `触发：未响应 ${rtDuration(h.unresponsiveSec)}，占已观测 ${rtPct(h.ratio)}（红线 ≥ 50%）` });
+      else if (Number(h.unresponsiveSec) > 0) checks.push({ tone: 'warn', text: `未触发：未响应 ${rtDuration(h.unresponsiveSec)}，占已观测 ${rtPct(h.ratio)}（红线 ≥ 50%）` });
+      else checks.push({ tone: 'ok', text: '未响应 0 秒（未触发）' });
+    }
+    const metric = (name, val, note, cls) => `<div class="rt-metric ${cls || ''}"><span>${name}</span><b>${val}</b><em>${note}</em></div>`;
+    openDrawer(`
+      ${drawerHead(u.name || '账号', `${u.account || ''} · ${u.deviceName || '未绑定设备'}`, 'activity', 'blue')}
+      <div class="rt-drawer-top">
+        ${pill(label, tone, true)}
+        ${h.isCurrent ? pill('进行中 · 实时判定', 'sky') : pill(h.finalized ? '已结束 · 已定档' : '未定档', 'gray')}
+        <span class="rt-drawer-period">${esc(h.label)}</span>
+      </div>
+      <p class="rt-drawer-lead">${esc(hasData ? rtReason(h) : (h.status === 'future' ? '这个小时尚未开始记录。' : '该小时尚未收到设备上报，无法判定为正常。'))}</p>
+      ${hasData ? `<div class="rt-detail-metrics">
+        ${metric('明确断开', `${Number(h.disconnectCount) || 0} 次`, `红线 ≥ 1 次`, h.triggers && h.triggers.disconnect ? 'hit-red' : '')}
+        ${metric('上传失败', `${Number(h.uploadFailed) || 0} / ${Number(h.uploadAttempts) || 0} 次`, '红线 ≥ 30 次', h.triggers && h.triggers.upload ? 'hit-red' : Number(h.uploadFailed) > 0 ? 'hit-amber' : '')}
+        ${metric('未响应', rtDuration(h.unresponsiveSec), `占已观测 ${rtPct(h.ratio)} · 红线 50%`, h.triggers && h.triggers.unresponsive ? 'hit-red' : Number(h.unresponsiveSec) > 0 ? 'hit-amber' : '')}
+      </div>` : `<div class="rt-detail-metrics">${metric('明确断开', '—', '尚无上报')}${metric('上传失败', '—', '尚无上报')}${metric('未响应', '—', '尚无上报')}</div>`}
+      <div class="d-group">
+        <div class="d-label">判定依据</div>
+        ${hasData ? `<ul class="rt-check-list">${checks.map((c) => `<li class="${c.tone}">${icon(c.tone === 'ok' ? 'checkCircle' : 'alert', 14)}<span>${esc(c.text)}</span></li>`).join('')}</ul>`
+          : `<div class="sec-note">${icon('info')}<div>${h.status === 'future' ? '尚未开始的小时不计入稳定率。' : '无数据不等于稳定，该小时不进入稳定率分子分母。请检查设备是否在运行支持该功能的客户端、是否开启后台守护、权限与网络是否正常。'}</div></div>`}
+      </div>
+      <div class="d-group">
+        <div class="d-label">排查建议</div>
+        <div class="sec-note ${h.status === 'red' ? 'warn' : ''}">${icon(h.status === 'red' ? 'alert' : 'info')}<div>${esc(rtAdvice(h))}</div></div>
+      </div>
+      <div class="d-group">
+        <div class="d-label">设备与数据</div>
+        <div class="kv"><span class="k">设备</span><span class="v">${esc(u.deviceName || '—')} · ${esc(u.platform || '—')}${u.appVersion ? ' · ' + esc(u.appVersion) : ''}</span></div>
+        <div class="kv"><span class="k">已观测时长</span><span class="v num">${hasData ? esc(rtDuration(h.observedSec)) : '—'}</span></div>
+        <div class="kv"><span class="k">上报更新</span><span class="v num">${h.updatedAt ? esc(fmtBj(h.updatedAt)) : '—'}</span></div>
+        <div class="kv"><span class="k">数据范围</span><span class="v">仅聚合计数，无位置 / 聊天正文</span></div>
+      </div>`);
+  }
+
   /* ---------------- 渲染 ---------------- */
   const PAGES = {
-    dashboard: pageDashboard, users: pageUsers, devices: pageDevices, pairs: pagePairs,
+    dashboard: pageDashboard, runtime: pageRuntime, users: pageUsers, devices: pageDevices, pairs: pagePairs,
     audits: pageAudits, config: pageConfig, retention: pageRetention, versions: pageVersions,
     alerts: pageAlerts, about: pageAbout,
   };
@@ -1207,6 +1477,8 @@
     'user-filter'(v) { state.userFilter = v; state.pUsers = 1; render(); },
     'device-filter'(v) { state.deviceFilter = v; state.pDevices = 1; render(); },
     'audit-filter'(v) { state.auditFilter = v; state.pAudits = 1; render(); },
+    'runtime-filter'(v) { state.runtimeFilter = v; render(); },
+    'runtime-open'(key) { openRuntimeHour(key); },
     'user-page'(v) { state.pUsers = Math.max(1, Number(v)); render(); },
     'device-page'(v) { state.pDevices = Math.max(1, Number(v)); render(); },
     'audit-page'(v) { state.pAudits = Math.max(1, Number(v)); render(); },
@@ -1571,7 +1843,7 @@
     // 只重绘内容区：顶栏输入框保持焦点，中文输入法不会被中途打断
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      if (state.q && state.page !== 'users' && state.page !== 'devices' && state.page !== 'pairs') {
+      if (state.q && state.page !== 'users' && state.page !== 'devices' && state.page !== 'pairs' && state.page !== 'runtime') {
         state.page = 'users';
         location.hash = '#/users';
         return;

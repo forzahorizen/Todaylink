@@ -216,6 +216,7 @@ configuration are included.  See `push/README.md`.
 - [`docs/PREREQUISITES.md`](docs/PREREQUISITES.md) — 前置软件安装操作文档（Windows / Linux / 推送台，含自检脚本与报错速查）
 - [`docs/prerequisite-guide.html`](docs/prerequisite-guide.html) — interactive prerequisite software setup guide (Windows / Linux / push console)
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/RUNTIME-HEALTH.md`](docs/RUNTIME-HEALTH.md) — 后台运行稳定性（手机端采集、服务端小时桶、管理后台「后台稳定性」页）
 - [`deploy/README.md`](deploy/README.md) — visual deploy console & packaging
 - [`docs/BUILDING.md`](docs/BUILDING.md)
 - [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)

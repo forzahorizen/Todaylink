@@ -392,6 +392,8 @@ data class HealthFeatures(
      * 而不是让用户点进去看到 404。
      */
     val album: Boolean = false,
+    /** 1.6.7：设备主动上报的后台运行稳定性小时桶 */
+    val runtimeHealth: Boolean = false,
 )
 
 /** 聊天消息 */
@@ -1028,4 +1030,85 @@ data class AlbumUploadResponse(
     /** 业务错误码，如 ALBUM_DUPLICATE（409 时走异常分支，这里留着给 200 兜底） */
     val code: String = "",
     val message: String = "",
+)
+
+/* ---------------- 后台运行稳定性（1.6.7） ---------------- */
+
+@Serializable
+data class RuntimeHealthReportRequest(
+    val buckets: List<RuntimeHealthBucketDto> = emptyList(),
+    val tzOffsetMinutes: Int = 480,
+    val platform: String = "android",
+    val appVersion: String = "",
+)
+
+@Serializable
+data class RuntimeHealthBucketDto(
+    val date: String = "",
+    val hour: Int = 0,
+    val observedSec: Int = 0,
+    val disconnectCount: Int = 0,
+    val uploadAttempts: Int = 0,
+    val uploadFailed: Int = 0,
+    val unresponsiveSec: Int = 0,
+    val finalized: Boolean = false,
+    val updatedAt: Long = 0L,
+    val tzOffsetMinutes: Int = 480,
+)
+
+@Serializable
+data class RuntimeHealthReportResponse(
+    val ok: Boolean = false,
+    val accepted: Int = 0,
+    val rejected: Int = 0,
+    val message: String = "",
+)
+
+@Serializable
+data class RuntimeHealthResponse(
+    val ok: Boolean = false,
+    val data: RuntimeHealthDataDto? = null,
+    val message: String = "",
+)
+
+@Serializable
+data class RuntimeHealthDataDto(
+    val date: String = "",
+    val serverNow: Long = 0L,
+    val currentHour: Int = 0,
+    val tzOffsetMinutes: Int = 480,
+    val self: RuntimeSideDto? = null,
+    val peer: RuntimeSideDto? = null,
+)
+
+@Serializable
+data class RuntimeSideDto(
+    val available: Boolean = false,
+    val deviceName: String = "",
+    val platform: String = "",
+    val appVersion: String = "",
+    val greenHours: Int = 0,
+    val amberHours: Int = 0,
+    val redHours: Int = 0,
+    val completedHours: Int = 0,
+    val rate: Double? = null,
+    val reviewedAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val hours: List<RuntimeHourDto> = emptyList(),
+)
+
+@Serializable
+data class RuntimeHourDto(
+    val hour: Int = 0,
+    val label: String = "",
+    val status: String = "gray",
+    val observedSec: Int = 0,
+    val disconnectCount: Int = 0,
+    val uploadAttempts: Int = 0,
+    val uploadFailed: Int = 0,
+    val unresponsiveSec: Int = 0,
+    val ratio: Double = 0.0,
+    val finalized: Boolean = false,
+    val isCurrent: Boolean = false,
+    val updatedAt: Long = 0L,
 )

@@ -19,6 +19,7 @@ import com.todaylink.app.vm.AuthViewModel
 import com.todaylink.app.vm.HistoryViewModel
 import com.todaylink.app.vm.MainViewModel
 import com.todaylink.app.vm.ReportViewModel
+import com.todaylink.app.vm.RuntimeHealthViewModel
 import com.todaylink.app.vm.SettingsViewModel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private val reportVm: ReportViewModel by viewModels()
     private val settingsVm: SettingsViewModel by viewModels()
     private val albumVm: AlbumViewModel by viewModels()
+    private val runtimeHealthVm: RuntimeHealthViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     reportVm = reportVm,
                     settingsVm = settingsVm,
                     albumVm = albumVm,
+                    runtimeHealthVm = runtimeHealthVm,
                 )
             }
         }
