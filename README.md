@@ -16,33 +16,6 @@ console.
 > screenshots, deployment records and real-device location traces are
 > intentionally not included.
 
-## Getting the source
-
-GitHub is the primary repository; a Tencent CNB mirror is kept in sync for
-faster pulls from mainland China:
-
-```bash
-# GitHub (primary)
-git clone https://github.com/forzahorizen/Todaylink.git
-
-# Tencent CNB mirror (mainland China, faster pull)
-git clone https://cnb.cool/FZDFWCE/TodayLink.git
-
-# Shallow clone of the CNB mirror (smallest download, e.g. for CI)
-git clone --depth 1 https://cnb.cool/FZDFWCE/TodayLink.git
-```
-
-To pull from CNB in an existing GitHub checkout:
-
-```bash
-git remote add cnb https://cnb.cool/FZDFWCE/TodayLink.git
-git fetch cnb main
-git merge cnb/main        # or: git pull cnb main
-```
-
-The `main` branch on both remotes carries the same commits; use whichever
-remote is faster for you.
-
 ## Components
 
 | Directory | What it is |
