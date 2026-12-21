@@ -206,6 +206,10 @@ object RuntimeHealthRecorder {
         }
     }
 
+    /** 当前是否处于后台守护观测状态；上报时带给服务端，用于区分「失联」和「主动暂停」 */
+    fun isMonitoringActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MONITORING_ACTIVE, false)
+
     /**
      * 生成上报用的小时桶快照。
      * 若当前仍处于监测状态，会把「上次成功信号 → 现在」的暂定间隔也算进返回值，但不会写回本地；
@@ -284,6 +288,7 @@ object RuntimeHealthRecorder {
             tzOffsetMinutes = offsetMinutes(nowWall, z),
             platform = "android",
             appVersion = BuildConfig.VERSION_NAME,
+            monitoringActive = isMonitoringActive(context),
         )
         return api.reportRuntimeHealth(request)
     }

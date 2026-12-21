@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        TodayLinkApp.appInForeground = true
+        TodayLinkApp.setAppForeground(true)
         // 自己用这个 App 的时长：首页圆环的数据源
         com.todaylink.app.core.SelfUsageRecorder.onForeground()
     }
@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        TodayLinkApp.appInForeground = false
+        TodayLinkApp.setAppForeground(false)
         com.todaylink.app.core.SelfUsageRecorder.onBackground(this)
         super.onStop()
     }

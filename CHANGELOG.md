@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.6.10 — 2026-12-21
+
+### Android
+
+- 权限中心「精确引导」：后台定位、使用情况访问、自启动 / 后台管理、权限被永久拒绝改为先弹出精确步骤说明，再一键跳转到对应设置页；跳转失败时显示兜底路径说明。
+- vivo / iQOO：新增「后台高耗电（防冻结）」入口，直达系统后台高耗电页面（`com.iqoo.powersaving/.BackgroundHighUsageActivity` 等，失败回落应用详情）；自启动引导优先直达系统自启动管理；按品牌给出精确步骤文案。
+- 后台耗电优化：
+  - 退到后台后界面 20 秒轮询自动挂起；状态兜底与上报节流放宽（前台 30 秒 / 后台 120 秒；维护循环前台 60 秒 / 后台 180 秒；自适应采样前台 15 秒 / 后台 60 秒）。
+  - 系统闹钟与服务心跳去重：`TrackingService` 4 分钟内刚心跳成功时，闹钟跳过重复的 presence / 采集 / 上传 / 快照上报，仅保留看门狗、配对在线与消息兜底。
+  - `MotionGate` 不再常驻注册陀螺仪（仅保留线性加速度与计步）。
+  - 实时 WebSocket 客户端 ping 间隔 20 秒 → 60 秒（服务端每 30 秒 ping 保活）。
+- Bump to v1.6.10.20261221 (code 84). Server stays 1.5.10.
+
+## 1.6.9 — 2026-12-20
+
+### Android
+
+- Fix background stability accounting: `TrackingService` already performs a
+  3-minute `presence()` + `safeUpload()` heartbeat, but it never notified
+  `RuntimeHealthRecorder`. The service could be alive and uploading while the
+  stability page showed long unresponsive periods and a near-zero rate.
+- The service heartbeat now calls `RuntimeHealthRecorder.onAlive` when either
+  `presence()` or `safeUpload()` succeeds and reports the current hourly bucket
+  to the server. AlarmManager heartbeat and foreground-service heartbeat are
+  now dual channels; either success counts as responsive.
+- Bump to v1.6.9.20261220 (code 83). Server stays 1.5.10.
+
+## 1.6.8 — 2026-12-20
+
+### Android
+
+- 后台运行排查支持最近 7 个自然日切换（今天及过去 6 天）；日期缓存按账号 + 日期隔离。
+- 灰色无数据状态改为「未上报」并提高区分度；未来小时仍为「未开始」。
+- 上报请求带 `monitoringActive`，区分「失联」与「主动暂停后台守护」。
+- 修复离线后恢复上报时，空白小时不再被新快照覆盖；服务端补记缺失时段。
+- Bump to v1.6.8.20261220 (code 82).
+
+### Server (1.5.10)
+
+- Add `runtime_health_devices` state table (`monitoring_active`, `last_report_at`).
+- Persist offline gaps on ingest: when an active device returns after > 6 minutes,
+  synthesize missing hourly buckets (observed + unresponsive beyond grace) and
+  MAX-merge with existing/real buckets. Legacy 1.5.8 data without device state
+  is repaired on first report using the last bucket end.
+- Read-time synthesis now honors `monitoring_active` so intentional pauses are
+  not counted as unresponsive.
+- Startup compatibility repair (`repairLegacyRuntimeGaps`): for devices that
+  only have 1.5.8/1.5.9 buckets and no state row, fill whole missing hours
+  between reported buckets and tail time after the last bucket end immediately
+  at startup, then create device state. Already-repaired devices are skipped.
+- History: `GET /api/admin/runtime-health?date=YYYY-MM-DD`, bootstrap
+  `runtimeHealth` includes `today`, `dates` (last 7 days), `retentionDays`;
+  invalid/expired dates fall back to today. Retention keeps today + 6 days.
+- Admin「后台稳定性」: date chips for last 7 days, dynamic today/history stats,
+  striped unreported hours, explicit 6-minute offline grace explanation.
+- Tests: 17 runtime rule/storage checks (including offline recovery, paused
+  guard, legacy repair, history dates) + e2e.
+
 ## 1.6.7 — 2026-12-19
 
 ### Android

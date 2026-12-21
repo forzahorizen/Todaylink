@@ -1,6 +1,6 @@
 {
   "name": "todaylink-server",
-  "version": "1.5.8",
+  "version": "1.5.10",
   "private": true,
   "description": "TodayLink backend: location / trip / device status / usage sharing",
   "main": "dist/index.js",

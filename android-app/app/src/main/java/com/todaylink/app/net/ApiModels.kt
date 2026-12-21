@@ -1040,6 +1040,8 @@ data class RuntimeHealthReportRequest(
     val tzOffsetMinutes: Int = 480,
     val platform: String = "android",
     val appVersion: String = "",
+    /** 后台守护是否开启；主动暂停期间服务端不会把间隔补成未响应 */
+    val monitoringActive: Boolean = true,
 )
 
 @Serializable

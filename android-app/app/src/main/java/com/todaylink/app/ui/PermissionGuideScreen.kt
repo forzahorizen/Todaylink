@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -51,6 +52,7 @@ import com.todaylink.app.track.LocationTracker
 import com.todaylink.app.track.StepCounter
 import com.todaylink.app.track.TrackingService
 import com.todaylink.app.track.UsageStatsCollector
+import com.todaylink.app.ui.theme.BrandAmberInk
 import com.todaylink.app.ui.theme.BrandGreen
 import com.todaylink.app.ui.theme.BrandRed
 import com.todaylink.app.ui.glass.glassSurface
@@ -88,6 +90,14 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
     var checkArmed by remember { mutableStateOf(0L) }
     // 计步链路：传感器在不在、注册成没成、多久没吐值
     var stepHealth by remember { mutableStateOf(StepCounter.health(context)) }
+    // 精确引导弹窗：点「精确引导」先把步骤讲清楚，再一键跳到对应系统页
+    var guide by remember { mutableStateOf<PreciseGuide?>(null) }
+    var guideFallback by remember { mutableStateOf(false) }
+
+    fun showGuide(target: PreciseGuide) {
+        guideFallback = false
+        guide = target
+    }
 
     fun refresh() {
         fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -284,10 +294,23 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
                     title = "后台定位",
                     description = "锁屏或切到后台后继续共享。Android 11+ 需在应用详情里选「始终允许」。",
                     granted = background,
-                    actionLabel = if (Build.VERSION.SDK_INT >= 30) "应用详情" else "授权",
+                    actionLabel = if (Build.VERSION.SDK_INT >= 30) "精确引导" else "授权",
                     onAction = {
                         if (Build.VERSION.SDK_INT >= 30) {
-                            VivoHelper.openAppDetails(context)
+                            showGuide(
+                                PreciseGuide(
+                                    title = "后台定位 · 精确步骤",
+                                    summary = "系统要求手动把定位改成「始终允许」，应用不能代点。",
+                                    steps = listOf(
+                                        "点下方「打开应用详情」",
+                                        "点「权限」→「位置信息」",
+                                        "选择「始终允许」",
+                                        "返回本页，状态会自动刷新",
+                                    ),
+                                    openLabel = "打开应用详情",
+                                    open = { VivoHelper.openAppDetails(context) },
+                                ),
+                            )
                         } else {
                             backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                         }
@@ -346,8 +369,23 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
                     title = "权限被永久拒绝？",
                     description = "若曾勾选「不再询问」，申请弹窗不会再出现，请到系统「应用详情 → 权限」里手动开启。",
                     granted = null,
-                    actionLabel = "去系统设置",
-                    onAction = { VivoHelper.openAppDetails(context) },
+                    actionLabel = "精确引导",
+                    onAction = {
+                        showGuide(
+                            PreciseGuide(
+                                title = "权限被永久拒绝？",
+                                summary = "系统不会再弹申请窗，只能到「应用详情 → 权限」里手动打开。",
+                                steps = listOf(
+                                    "点下方「打开应用详情」",
+                                    "点「权限」",
+                                    "找到被拒绝的权限（位置、通知等），改为「允许」",
+                                    "返回本页，状态会自动刷新",
+                                ),
+                                openLabel = "打开应用详情",
+                                open = { VivoHelper.openAppDetails(context) },
+                            ),
+                        )
+                    },
                 )
             }
         }
@@ -359,8 +397,23 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
                     title = "使用情况访问",
                     description = "屏幕时长、解锁次数、分应用时长、流量统计。vivo 需在系统设置手动开启。",
                     granted = usageAccess,
-                    actionLabel = "去开启",
-                    onAction = { VivoHelper.openUsageAccess(context) },
+                    actionLabel = "精确引导",
+                    onAction = {
+                        showGuide(
+                            PreciseGuide(
+                                title = "使用情况访问 · 精确步骤",
+                                summary = "系统只提供应用列表，没有直达 TodayLink 的入口，在列表里选中它即可。",
+                                steps = listOf(
+                                    "在打开的列表里找到 TodayLink",
+                                    "打开「允许使用情况访问」开关",
+                                    "返回本页，状态会自动刷新",
+                                ),
+                                openLabel = "打开列表",
+                                open = { VivoHelper.openUsageAccess(context) },
+                                fallbackNote = "没有打开系统列表，请到 设置 → 应用 → 特殊应用权限 → 使用情况访问 手动开启。",
+                            ),
+                        )
+                    },
                 )
                 PermissionRow(
                     title = "运动与健身（计步）",
@@ -455,12 +508,50 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
                     actionLabel = "去设置",
                     onAction = { VivoHelper.requestIgnoreBattery(context) },
                 )
+                if (VivoHelper.isVivoBrand) {
+                    PermissionRow(
+                        title = "后台高耗电（防冻结）",
+                        description = "vivo/iQOO 会冻结后台应用，连正在运行的定位前台服务也会冻；" +
+                            "不放行的话熄屏约半分钟就会被冻结、上报全停。",
+                        granted = null,
+                        actionLabel = "精确引导",
+                        onAction = {
+                            showGuide(
+                                PreciseGuide(
+                                    title = "允许后台高耗电",
+                                    summary = "将直接打开「设置 → 电池 → 后台耗电管理」，把 TodayLink 放行即可。",
+                                    steps = listOf(
+                                        "在打开的「后台耗电管理」页面找到 TodayLink",
+                                        "点进去，选择「允许后台高耗电」",
+                                        "建议再到多任务卡片下拉锁定 TodayLink",
+                                        "返回本页（vivo 不开放读取该开关，需自行确认）",
+                                    ),
+                                    openLabel = "打开页面",
+                                    open = { VivoHelper.openBackgroundHighPower(context) },
+                                    fallbackNote = "没找到「后台耗电管理」页面，已打开「应用详情」；" +
+                                        "请到 设置 → 电池 → 后台耗电管理 手动放行。",
+                                ),
+                            )
+                        },
+                    )
+                }
                 PermissionRow(
                     title = "自启动 / 后台管理",
                     description = AutoStartHelper.hint,
                     granted = null,
-                    actionLabel = "打开设置",
-                    onAction = { AutoStartHelper.open(context) },
+                    actionLabel = "精确引导",
+                    onAction = {
+                        showGuide(
+                            PreciseGuide(
+                                title = "${AutoStartHelper.brandLabel} 后台设置 · 精确步骤",
+                                summary = AutoStartHelper.hint,
+                                steps = AutoStartHelper.steps,
+                                openLabel = "打开设置页",
+                                open = { AutoStartHelper.open(context) },
+                                fallbackNote = "这台手机没有识别到厂商专属页面，已打开「应用详情」，请按上面步骤手动进入。",
+                            ),
+                        )
+                    },
                 )
                 Text(
                     "系统不提供读取该开关的接口，请在打开的页面里手动确认已允许。" +
@@ -484,6 +575,99 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
             color = InkFaint,
         )
     }
+
+    // 精确引导弹窗：先讲清楚在系统页面上点哪里，再一键跳到对应页面
+    val activeGuide = guide
+    if (activeGuide != null) {
+        PreciseGuideDialog(
+            guide = activeGuide,
+            fallbackShown = guideFallback,
+            onOpen = { guideFallback = !activeGuide.open() },
+            onDone = {
+                refresh()
+                guide = null
+                guideFallback = false
+            },
+            onDismiss = {
+                guide = null
+                guideFallback = false
+            },
+        )
+    }
+}
+
+/**
+ * 精确引导弹窗的内容模型。
+ *
+ * @param steps 打开系统页面后照着点的步骤（按当前品牌/页面定制）
+ * @param open 执行跳转；返回 false 表示没打开到目标页面、已回落到应用详情
+ * @param fallbackNote 回落到应用详情时显示的补救说明
+ */
+private data class PreciseGuide(
+    val title: String,
+    val summary: String,
+    val steps: List<String>,
+    val openLabel: String,
+    val open: () -> Boolean,
+    val fallbackNote: String? = null,
+)
+
+@Composable
+private fun PreciseGuideDialog(
+    guide: PreciseGuide,
+    fallbackShown: Boolean,
+    onOpen: () -> Unit,
+    onDone: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    TlDialog(
+        icon = TlIcons.Shield,
+        title = guide.title,
+        onDismiss = onDismiss,
+        content = {
+            Text(
+                guide.summary,
+                style = TlType.bodySm,
+                color = InkSoft,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                guide.steps.forEachIndexed { index, step ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            "${index + 1}.",
+                            style = TlType.secDesc,
+                            color = BrandBlue,
+                            modifier = Modifier.width(16.dp),
+                        )
+                        Text(
+                            step,
+                            style = TlType.secDesc,
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (fallbackShown && guide.fallbackNote != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    guide.fallbackNote,
+                    style = TlType.foot,
+                    color = BrandAmberInk,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        buttons = {
+            TlDialogButton("我已完成", onClick = onDone)
+            TlDialogButton(guide.openLabel, onClick = onOpen, primary = true)
+        },
+    )
 }
 
 @Composable

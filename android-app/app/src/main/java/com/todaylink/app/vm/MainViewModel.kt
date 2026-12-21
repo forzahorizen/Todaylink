@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -472,6 +473,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // 20 秒一跳：既刷新「更新于 xx:xx」，也判断对方是否已经断开
         viewModelScope.launch {
             while (true) {
+                /*
+                 * 省电：退到后台就挂起，等回前台再继续。
+                 * 原来这条循环在 Activity 存活期间一直每 20 秒跑一次（读 Room、30 秒拉
+                 * 对方在线、20 秒拉设备列表、60 秒拉总览），用户按 Home 后进程没死就
+                 * 一直在耗电耗流量。后台的在线心跳、消息兜底、状态上报由
+                 * TrackingService 与 3 分钟心跳闹钟负责，界面数据回前台会重新拉。
+                 */
+                com.todaylink.app.TodayLinkApp.foreground.first { it }
                 val now = System.currentTimeMillis()
                 state.update {
                     evaluateLink(

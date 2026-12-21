@@ -110,6 +110,15 @@ class HeartbeatReceiver : BroadcastReceiver() {
     private suspend fun runHeartbeat(app: Context) {
         ScreenTimeline.record(app)
         val settings = AppPrefs(app).current()
+        val now = System.currentTimeMillis()
+        /*
+         * 省电去重：服务刚在 4 分钟内完成过 3 分钟心跳（presence + 上传 + 小时桶上报），
+         * 说明进程没被冻结、服务通道正常。这时闹钟这一轮只做看门狗和消息/对方兜底，
+         * 不再把 presence / uploadPending / reportSnapshot 重复发一遍。
+         * 进程被冻结或服务被杀时 lastServiceHeartbeatAt 会过期，闹钟照旧走完整流程。
+         */
+        val serviceFresh = TrackingService.running &&
+            now - TrackingService.lastServiceHeartbeatAt in 0..SERVICE_FRESH_MS
         if (settings.backgroundCollectionEnabled && settings.token.isNotBlank()) {
             /*
              * 看门狗：采集服务被系统杀掉之后，没有任何人会再把它拉起来。
@@ -130,25 +139,29 @@ class HeartbeatReceiver : BroadcastReceiver() {
                         Log.e(TAG, "watchdog: restart failed (${e.javaClass.simpleName})", e)
                     }
             }
-            val presenceOk = runCatching { ApiClient(app).presence() }.isSuccess
-            /*
-             * 攒批推送不及时的止血点：服务被系统杀掉 / 进程被 Doze 冻结时，
-             * TrackingService 里的 collectAppEvents() 根本不会跑，新产生的操作记录
-             * 压根没进上传队列 —— 这时候只调 uploadPending() 等于补传了个空队列，
-             * 对方要等下一次服务重启（可能十几分钟甚至更久）才看得到。
-             * 醒来先收一次口把这段时间的事件装进队列，再补传。
-             */
-            runCatching { DeviceEventCollector(app).collectAppEvents() }
-            val uploadOk = runCatching { Uploader(app).uploadPending() }.getOrDefault(false)
-            // 后台稳定性：只有至少一条网络链路成功才算「有响应」；都失败则不更新存活点，
-            // 让未响应继续按宽限期累计，下一次成功心跳会一次性补记这段间隔。
-            if (presenceOk || uploadOk) {
-                RuntimeHealthRecorder.onAlive(app)
+            if (!serviceFresh) {
+                val presenceOk = runCatching { ApiClient(app).presence() }.isSuccess
+                /*
+                 * 攒批推送不及时的止血点：服务被系统杀掉 / 进程被 Doze 冻结时，
+                 * TrackingService 里的 collectAppEvents() 根本不会跑，新产生的操作记录
+                 * 压根没进上传队列 —— 这时候只调 uploadPending() 等于补传了个空队列，
+                 * 对方要等下一次服务重启（可能十几分钟甚至更久）才看得到。
+                 * 醒来先收一次口把这段时间的事件装进队列，再补传。
+                 */
+                runCatching { DeviceEventCollector(app).collectAppEvents() }
+                val uploadOk = runCatching { Uploader(app).uploadPending() }.getOrDefault(false)
+                // 后台稳定性：只有至少一条网络链路成功才算「有响应」；都失败则不更新存活点，
+                // 让未响应继续按宽限期累计，下一次成功心跳会一次性补记这段间隔。
+                if (presenceOk || uploadOk) {
+                    RuntimeHealthRecorder.onAlive(app)
+                }
+                Log.i(
+                    TAG,
+                    "heartbeat presence=$presenceOk upload=$uploadOk @$now",
+                )
+            } else {
+                Log.i(TAG, "heartbeat skipped (service heartbeat fresh) @$now")
             }
-            Log.i(
-                TAG,
-                "heartbeat presence=$presenceOk upload=$uploadOk @${System.currentTimeMillis()}",
-            )
         } else {
             // 主动关闭后台守护 / 退出登录：停止观测，不把暂停时间算成未响应
             RuntimeHealthRecorder.onMonitoringInactive(app)
@@ -172,7 +185,10 @@ class HeartbeatReceiver : BroadcastReceiver() {
              */
             checkNewMessages(app, settings)
             // 把本机小时桶（含当前小时的暂定数据）汇总上报；失败不打扰用户，下一次心跳重试
-            runCatching { RuntimeHealthRecorder.reportSnapshot(app) }
+            // 服务刚上报过就跳过，避免同一分钟里重复 POST
+            if (!serviceFresh) {
+                runCatching { RuntimeHealthRecorder.reportSnapshot(app) }
+            }
         }
     }
 
@@ -276,6 +292,8 @@ class HeartbeatReceiver : BroadcastReceiver() {
         private const val WORK_TIMEOUT_MS = 45_000L
         /** 只作为兜底：正常情况下 finally 里会立刻释放，这个值不该被用满 */
         private const val WAKE_TIMEOUT_MS = 60_000L
+        /** 服务内心跳超过这么久没发生，才认为服务通道不可用、闹钟需要做完整心跳 */
+        private const val SERVICE_FRESH_MS = 4 * 60_000L
 
         /** 心跳健康度落盘（独立 sp，不跟业务配置混在一起） */
         private const val PREFS = "todaylink_heartbeat_health"

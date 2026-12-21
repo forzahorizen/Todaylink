@@ -823,7 +823,9 @@ class RealtimeClient(private val context: Context) {
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .writeTimeout(15, TimeUnit.SECONDS)
-                .pingInterval(20, TimeUnit.SECONDS)
+                // 省电：服务端每 30 秒会主动 ping（见 server/src/ws.ts），连接保活靠它即可；
+                // 客户端自己从 20 秒放宽到 60 秒，减少一半以上的无谓无线唤醒。
+                .pingInterval(60, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
         }

@@ -85,5 +85,19 @@ class TodayLinkApp : Application() {
     companion object {
         /** 界面是否在前台：位置上传按它自适应节流（前台 10s，后台 60s） */
         @Volatile var appInForeground: Boolean = false
+            private set
+
+        /**
+         * 前台状态流（省电）：界面层的轮询协程在后台直接挂起，等回前台再继续，
+         * 不再每 20 秒空转醒来读库 / 拉接口 —— 后台保活与消息兜底由
+         * TrackingService + 3 分钟心跳闹钟负责。
+         */
+        private val _foreground = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = _foreground
+
+        fun setAppForeground(value: Boolean) {
+            appInForeground = value
+            _foreground.value = value
+        }
     }
 }

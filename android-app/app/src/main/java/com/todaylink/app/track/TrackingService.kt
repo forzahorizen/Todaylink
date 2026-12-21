@@ -25,6 +25,7 @@ import com.todaylink.app.core.AppPrefs
 import com.todaylink.app.core.ChatPresence
 import com.todaylink.app.core.GeoUtils
 import com.todaylink.app.core.ScreenTimeline
+import com.todaylink.app.core.RuntimeHealthRecorder
 import com.todaylink.app.core.TimeUtils
 import com.todaylink.app.data.AppDatabase
 import com.todaylink.app.data.LocationPoint
@@ -286,7 +287,12 @@ class TrackingService : Service() {
     ) {
         if (!scope.isActive) return
         val now = System.currentTimeMillis()
-        val minGap = if (urgent) 3_000L else 30_000L
+        // 省电：网络类变化仍 3 秒内送达；电池/屏幕广播前台 30 秒合并，后台放宽到 120 秒
+        val minGap = when {
+            urgent -> 3_000L
+            TodayLinkApp.appInForeground -> 30_000L
+            else -> 120_000L
+        }
         // 两条通道各自计时，互不挤占
         if (urgent) {
             if (now - lastUrgentStatusUploadAt < minGap) return
@@ -497,7 +503,7 @@ class TrackingService : Service() {
         evaluateSampling()
     }
 
-    /** 15 秒一次：静止到点时能自动降频，走起来时不必等下一个稀疏点 */
+    /** 15 秒一次（前台）/ 60 秒一次（后台）：静止到点时能自动降频，走起来时不必等下一个稀疏点 */
     private fun startAdaptiveLoop(enabled: Boolean) {
         if (!BuildConfig.HAS_MAP) return
         adaptiveJob?.cancel()
@@ -505,7 +511,8 @@ class TrackingService : Service() {
         if (!enabled) return
         adaptiveJob = scope.launch {
             while (isActive) {
-                delay(15_000L)
+                // 省电：后台不需要 15 秒级响应，降到 60 秒；前台保持 15 秒让升档更跟手
+                delay(if (TodayLinkApp.appInForeground) 15_000L else 60_000L)
                 runCatching { evaluateSampling() }
             }
         }
@@ -1061,7 +1068,9 @@ class TrackingService : Service() {
             } catch (e: Exception) {
                 Log.e(TAG, "maintenance tick failed", e)
             }
-            delay(60_000L)
+            // 省电：前台 60 秒一跳（用户能看到状态变化）；退到后台降到 3 分钟，
+            // 和心跳闹钟同频，避免熄屏/切后台后每分钟醒来采集状态并上传一次
+            delay(if (TodayLinkApp.appInForeground) 60_000L else 180_000L)
         }
     }
 
@@ -1076,6 +1085,9 @@ class TrackingService : Service() {
         // 否则对方首页会把「没动」误判成「已断开连接」
         if (now - lastHeartbeatAt >= 3 * 60_000L) {
             lastHeartbeatAt = now
+            // 让 3 分钟系统闹钟（HeartbeatReceiver）知道「服务刚心跳过」，
+            // 进程没被冻结时闹钟就只做兜底检查，不再重复发一遍 presence/上传/快照
+            lastServiceHeartbeatAt = now
             // 屏幕状态采样：UsageStatsCollector 靠它剔除熄屏区间，校正使用时长
             ScreenTimeline.record(applicationContext, now)
             val ok = runCatching { api.presence() }.isSuccess
@@ -1084,7 +1096,19 @@ class TrackingService : Service() {
             // 操作记录与心跳同频：3 分钟收一次并补传，
             // 否则对方首页要等 15 分钟的统计循环，看起来像「更新不及时」
             runCatching { eventCollector.collectAppEvents() }
-            safeUpload()
+            val uploadOk = safeUpload()
+            /*
+             * 后台运行稳定性必须同时吃服务内的心跳/上传信号。
+             *
+             * 之前只有 HeartbeatReceiver（系统闹钟）会记 onAlive 并上报小时桶；
+             * 前台服务本身每 3 分钟也在 presence + 上传，却没有告诉稳定性记录器。
+             * 结果：服务活着、数据也在传，页面却显示长时间未响应、稳定率接近 0。
+             * 现在两条保活通道谁成功都算「有响应」，并顺手把当前小时桶同步给服务端。
+             */
+            if (ok || uploadOk) {
+                RuntimeHealthRecorder.onAlive(applicationContext, now)
+            }
+            runCatching { RuntimeHealthRecorder.reportSnapshot(applicationContext, api) }
 
             /*
              * 定位兜底（1.1.10）。
@@ -1122,7 +1146,9 @@ class TrackingService : Service() {
          * 采集本身很便宜（BatteryManager + StatFs + 几次 Settings 读），
          * 耗电的大头是流量统计，已经在 DeviceStatusCollector 里做了 5 分钟缓存。
          */
-        if (now - lastStatusTickAt >= 55_000L) {
+        // 省电：设备状态不需要 1 分钟一条；前台 55 秒兜底，后台放宽到约 3 分钟
+        val statusGapMs = if (TodayLinkApp.appInForeground) 55_000L else 170_000L
+        if (now - lastStatusTickAt >= statusGapMs) {
             lastStatusTickAt = now
             requestStatusUpload("tick", coalesce = false)
         }
@@ -1417,6 +1443,11 @@ class TrackingService : Service() {
         @Volatile
         var running: Boolean = false
             private set
+
+        /** 服务内最近一次 3 分钟心跳的时刻；HeartbeatReceiver 据此避免重复发请求 */
+        @Volatile
+        var lastServiceHeartbeatAt: Long = 0L
+            internal set
 
         fun start(context: Context) {
             // running 只由服务在 startForeground 成功后置位（见 ensureForeground）。

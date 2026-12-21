@@ -97,7 +97,7 @@ class MotionGate(
     private var confirmStreak = 0
 
     val sensorSummary: String
-        get() = "gyro=${gyro != null} accel=${accel != null} step=${stepSource?.available == true}"
+        get() = "gyro=off accel=${accel != null} step=${stepSource?.available == true}"
 
     fun attachStepSource(counter: StepCounter) {
         stepSource = counter
@@ -107,7 +107,13 @@ class MotionGate(
     fun start() {
         if (registered) return
         runCatching {
-            gyro?.let { sm?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+            /*
+             * 省电：不再常驻注册 TYPE_GYROSCOPE。
+             * 陀螺仪是毫安级常开传感器，而运动门禁只需要「有没有在动」——
+             * 线性加速度 + 系统计步器（硬件低功耗）两条证据已经够用：
+             * 走路必然产生步数，坐车/骑车由加速度 RMS 兜住，静止时两者都安静。
+             * gyro 相关字段保留，仅用于日志与兼容旧规则。
+             */
             accel?.let { sm?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
             registered = true
             Log.i(TAG, "motion gate start $sensorSummary rules=$rules")

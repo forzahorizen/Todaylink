@@ -45,11 +45,53 @@ object AutoStartHelper {
         get() = when (vendor) {
             Vendor.HUAWEI -> "应用启动管理 → TodayLink → 改为「手动管理」，并打开自启动、关联启动、后台活动"
             Vendor.XIAOMI -> "自启动管理 → 允许 TodayLink 自启动，并把省电策略改为「无限制」"
-            Vendor.VIVO -> "i 管家 → 应用管理 → 权限管理 → 自启动 → 打开 TodayLink"
+            Vendor.VIVO -> "设置 → 应用与权限 → 权限管理 → 自启动 → 打开 TodayLink（还要在 设置 → 电池 → 后台耗电管理 选「允许后台高耗电」）"
             Vendor.OPPO -> "手机管家 → 权限隐私 → 自启动管理 → 允许 TodayLink"
             Vendor.ONEPLUS -> "手机管家 → 启动管理 → 允许 TodayLink 自启动"
             Vendor.MEIZU -> "手机管家 → 权限管理 → 后台管理 → 允许 TodayLink 后台运行"
             Vendor.OTHER -> "设置 → 应用 → TodayLink → 电池 → 允许后台活动"
+        }
+
+    /**
+     * 精确引导步骤（打开对应页面后照着点即可），按品牌给出。
+     * 与 [open] 打开的页面一一对应，避免用户进了设置页还要自己翻。
+     */
+    val steps: List<String>
+        get() = when (vendor) {
+            Vendor.HUAWEI -> listOf(
+                "在「应用启动管理」列表里找到 TodayLink",
+                "关闭「自动管理」，在弹出的窗口里改为「手动管理」",
+                "把「自启动」「关联启动」「后台活动」三项全部打开",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.XIAOMI -> listOf(
+                "在「自启动管理」列表里找到 TodayLink 并打开开关",
+                "回到应用详情，把省电策略改为「无限制」",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.VIVO -> listOf(
+                "在打开的「自启动」列表里找到 TodayLink，打开右侧开关",
+                "再回到本页点「后台高耗电（防冻结）」那一行，选「允许后台高耗电」",
+                "建议在多任务卡片里下拉锁定 TodayLink，避免被一键清理",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.OPPO -> listOf(
+                "在「自启动管理」列表里找到 TodayLink 并打开开关",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.ONEPLUS -> listOf(
+                "在「启动管理」列表里找到 TodayLink 并打开开关",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.MEIZU -> listOf(
+                "在「后台管理」列表里找到 TodayLink，允许后台运行",
+                "返回本页，状态会自动刷新",
+            )
+            Vendor.OTHER -> listOf(
+                "在应用详情里点「电池」",
+                "选择「无限制」或「允许后台活动」",
+                "返回本页，状态会自动刷新",
+            )
         }
 
     /**
@@ -80,8 +122,9 @@ object AutoStartHelper {
             "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
         )
         Vendor.VIVO -> listOf(
-            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
             "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
         )
         Vendor.OPPO -> listOf(
             "com.coloros.oppoguardelf" to "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity",

@@ -93,12 +93,15 @@
   /* ---------------- 服务端数据 ---------------- */
   const api = window.AdminApi;
   let adminInfo = null;
+  /** 后台稳定性当前查看的日期数据；null = 显示 bootstrap 里的今天 */
+  let runtimeView = null;
 
   /** 用服务端真数据覆盖 DATA（data.js 只保留结构与图标，登录成功后不再出现演示值） */
   async function loadData() {
     const r = await api.bootstrap();
     if (!r || !r.data) return;
     Object.keys(r.data).forEach((k) => { DATA[k] = r.data[k]; });
+    runtimeView = null;
   }
 
   /** 统一写操作：理由 + CSRF 由 auth.js 带上，成功后重新拉数据，审计由服务端落库 */
@@ -984,7 +987,7 @@
     green: ['稳定', 'green'],
     amber: ['提醒', 'amber'],
     red: ['不稳定', 'red'],
-    gray: ['无数据', 'gray'],
+    gray: ['未上报', 'gray'],
     future: ['未开始', 'gray'],
   };
 
@@ -1053,15 +1056,19 @@
       <span><i class="rt-sw green"></i>稳定</span>
       <span><i class="rt-sw amber"></i>提醒</span>
       <span><i class="rt-sw red"></i>不稳定</span>
-      <span><i class="rt-sw gray"></i>无数据 / 未开始</span>
+      <span><i class="rt-sw gray"></i>未上报 / 未开始</span>
     </div>`;
   }
 
   function pageRuntime() {
-    const rt = DATA.runtimeHealth || { date: '', generatedAt: 0, rules: {}, summary: {}, users: [] };
+    const rt = runtimeView || DATA.runtimeHealth || { date: '', today: '', dates: [], generatedAt: 0, rules: {}, summary: {}, users: [] };
     const rules = rt.rules || {};
     const s = rt.summary || {};
     const all = Array.isArray(rt.users) ? rt.users : [];
+    const today = rt.today || rt.date || '';
+    const dates = Array.isArray(rt.dates) && rt.dates.length ? rt.dates : (rt.date ? [rt.date] : []);
+    const isToday = rt.date === today;
+    const dateWord = isToday ? '今日' : '当日';
     const q = state.q.trim().toLowerCase();
     const hasIssue = (u) => (u.hours || []).some((h) => h.status === 'red' || h.status === 'amber');
     const counts = {
@@ -1110,7 +1117,7 @@
         </div>
         <div class="rt-account-side">
           <div>${pill(stateLabel, stateTone, true)}</div>
-          <div class="rt-rate"><b>${u.rate == null ? '—' : Number(u.rate).toFixed(1) + '%'}</b><span>今日稳定率</span></div>
+          <div class="rt-rate"><b>${u.rate == null ? '—' : Number(u.rate).toFixed(1) + '%'}</b><span>${dateWord}稳定率</span></div>
           <div class="rt-counts">绿 ${Number(u.greenHours) || 0} · 提醒 ${Number(u.amberHours) || 0} · 异常 ${Number(u.redHours) || 0}</div>
         </div>
         <div class="rt-chart">
@@ -1124,8 +1131,8 @@
     return `
       <div class="grid g4">
         ${statCard('已上报设备', `${Number(s.reported) || 0}<u> / ${Number(s.devices) || 0}</u>`, '台', `覆盖 ${Number(s.accounts) || 0} 个账号 · 统计日 ${rt.date || '—'}`, null, 'phone')}
-        ${statCard('当前异常', Number(s.currentRed) || 0, '段', s.currentRed > 0 ? '当前小时已触发红线，需要优先排查' : '当前小时暂无触发红线的设备', null, 'alert')}
-        ${statCard('当前提醒', Number(s.currentAmber) || 0, '段', s.currentAmber > 0 ? '当前小时有波动但尚未达到红线' : '当前小时暂无提醒', null, 'bell')}
+        ${statCard(isToday ? '当前异常' : '异常时段', Number(isToday ? s.currentRed : s.redHours) || 0, '段', isToday ? (s.currentRed > 0 ? '当前小时已触发红线，需要优先排查' : '当前小时暂无触发红线的设备') : '当日已结束小时中触发红线的时段数', null, 'alert')}
+        ${statCard(isToday ? '当前提醒' : '提醒时段', Number(isToday ? s.currentAmber : s.amberHours) || 0, '段', isToday ? (s.currentAmber > 0 ? '当前小时有波动但尚未达到红线' : '当前小时暂无提醒') : '当日已结束小时中未达红线但有波动的时段数', null, 'bell')}
         ${statCard('已结束稳定时段', Number(s.greenHours) || 0, '段', `已结束时段中 提醒 ${Number(s.amberHours) || 0} 段 · 异常 ${Number(s.redHours) || 0} 段`, null, 'activity')}
       </div>
 
@@ -1149,28 +1156,32 @@
             <div class="rt-rule red">
               <span class="rt-rule-no">3</span>
               <div><b>未响应时长达到一半 <em>≥ ${Math.round((Number(rules.unresponsiveRatio) || 0.5) * 100)}%</em></b>
-                <p>未响应时长 ÷ 本小时已观测时长 ≥ 50%。完整小时即 30 分钟；进行中的小时按当前已观测时长计算，例如已观测 37 分钟，18 分 30 秒即触发。超过宽限期没有有效心跳 / 保活上报的时段计入未响应。</p></div>
+                <p><b>离线/未响应判定：</b>正常心跳约 3 分钟一次，宽限期 6 分钟；超过 6 分钟没有任何成功心跳或后台上传信号，从第 7 分钟起计入未响应，直到恢复。未响应时长 ÷ 本小时已观测时长 ≥ 50% 即触发红线；完整小时即 30 分钟，进行中的小时按当前已观测时长计算（例如已观测 37 分钟，18 分 30 秒即触发）。</p></div>
             </div>
           </div>
           <div class="rt-rule-meta">
             <div class="rt-legend-box">
               <div class="rt-legend-title">其他颜色</div>
               ${rtLegend()}
-              <div class="rt-legend-note"><b>琥珀（提醒）</b>：未触发红线，但上传失败 1–${(Number(rules.uploadFailLimit) || 30) - 1} 次或出现未响应（未达 50%）。<b>灰色</b>：尚未开始或未收到上报，无数据不等于稳定。</div>
+              <div class="rt-legend-note"><b>琥珀（提醒）</b>：未触发红线，但上传失败 1–${(Number(rules.uploadFailLimit) || 30) - 1} 次或出现未响应（未达 50%）。<b>灰色斜纹</b>：已过去但没有收到上报，不等于稳定；整块浅灰：尚未开始。设备离线恢复后，缺失小时会按离线时长补记为红/琥珀。</div>
             </div>
             <div class="rt-formula-box">
               <div class="rt-legend-title">今日稳定率</div>
-              <p><b>绿色已结束小时数 ÷ 已结束且有判定结果的小时数。</b> 提醒和异常小时都不算稳定；当前进行中的小时参与实时状态与「当前异常 / 当前提醒」统计，但不进入稳定率分子分母；未开始、未上报也不进入分母。</p>
+              <p><b>绿色已结束小时数 ÷ 已结束且有判定结果的小时数。</b> 提醒和异常小时都不算稳定；当前进行中的小时参与实时状态与「当前异常 / 当前提醒」统计，但不进入稳定率分子分母；未开始、未上报也不进入分母。可查询今天及过去 6 天（共 7 个自然日）。</p>
             </div>
           </div>
-          <div class="sec-note rt-source-note">${icon('shield')}<div><b>数据来源与隐私：</b>聚合摘要由设备端在本机累计后上报，服务端按设备 / 日期 / 小时保存；只包含断开、上传尝试与失败、已观测与未响应秒数及版本信息，<b>不接收位置、聊天内容、截图或原始日志</b>。小时桶仅保留最近 7 天；时间口径为北京时间，当前小时以服务器时间判定。</div></div>
+          <div class="sec-note rt-source-note">${icon('shield')}<div><b>数据来源与隐私：</b>聚合摘要由设备端在本机累计后上报，服务端按设备 / 日期 / 小时保存；只包含断开、上传尝试与失败、已观测与未响应秒数及版本信息，<b>不接收位置、聊天内容、截图或原始日志</b>。小时桶滚动保留最近 7 个自然日，过期自动清理；时间口径为北京时间，当前小时以服务器时间判定。</div></div>
         </div>
       </section>
 
       <section class="card mt">
         <div class="card-head">
-          <h2>账号设备 · 今日 24 小时</h2>
+          <h2>账号设备 · 24 小时</h2>
           <span class="sub">${esc(rt.date || '')} · 每格 1 小时 · 点击任意时段查看判定明细</span>
+        </div>
+        <div class="chipbar rt-datebar">
+          <span class="rt-date-label">最近 7 天</span>
+          ${dates.map((d) => `<button class="chip ${rt.date === d ? 'active' : ''}" data-act="runtime-date" data-v="${esc(d)}">${esc(d === today ? '今天 ' + d.slice(5) : d.slice(5))}</button>`).join('')}
         </div>
         <div class="chipbar">
           ${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? 'active' : ''}" data-act="runtime-filter" data-v="${id}">${esc(label)} <b>${n}</b></button>`).join('')}
@@ -1190,7 +1201,7 @@
     const at = raw.lastIndexOf('|');
     const uid = at > 0 ? raw.slice(0, at) : '';
     const hour = Number(at > 0 ? raw.slice(at + 1) : -1);
-    const rt = DATA.runtimeHealth || {};
+    const rt = runtimeView || DATA.runtimeHealth || {};
     const u = (rt.users || []).find((x) => x.uid === uid);
     if (!u) return;
     const h = (u.hours || []).find((x) => Number(x.hour) === hour);
@@ -1478,6 +1489,18 @@
     'device-filter'(v) { state.deviceFilter = v; state.pDevices = 1; render(); },
     'audit-filter'(v) { state.auditFilter = v; state.pAudits = 1; render(); },
     'runtime-filter'(v) { state.runtimeFilter = v; render(); },
+    async 'runtime-date'(date) {
+      if (!date) return;
+      try {
+        const r = await api.get('/runtime-health?date=' + encodeURIComponent(date));
+        if (r && r.data) {
+          runtimeView = r.data;
+          render();
+        }
+      } catch (e) {
+        toast(e.message || '加载历史数据失败', true);
+      }
+    },
     'runtime-open'(key) { openRuntimeHour(key); },
     'user-page'(v) { state.pUsers = Math.max(1, Number(v)); render(); },
     'device-page'(v) { state.pDevices = Math.max(1, Number(v)); render(); },

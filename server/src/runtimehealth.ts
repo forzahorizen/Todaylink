@@ -22,6 +22,8 @@ export { RUNTIME_RULES } from './runtimeRules';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** 保留今天 + 过去 6 天，共 7 个自然日；与 retention 清理口径一致 */
+export const RUNTIME_RETENTION_DAYS = 7;
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS runtime_health_hourly (
@@ -43,6 +45,14 @@ CREATE TABLE IF NOT EXISTS runtime_health_hourly (
   PRIMARY KEY (user_id, device_id, local_date, hour)
 );
 CREATE INDEX IF NOT EXISTS idx_runtime_health_date ON runtime_health_hourly(local_date, user_id);
+CREATE TABLE IF NOT EXISTS runtime_health_devices (
+  user_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  monitoring_active INTEGER NOT NULL DEFAULT 1,
+  last_report_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, device_id)
+);
 `);
 
 function pad2(n: number): string {
@@ -210,6 +220,75 @@ function lastHealthSyncOf(userId: string, deviceId: string): number {
   }
 }
 
+interface RuntimeDeviceState {
+  monitoring_active: number;
+  last_report_at: number;
+  updated_at: number;
+}
+
+export function deviceStateOf(userId: string, deviceId: string): RuntimeDeviceState | undefined {
+  if (!deviceId) return undefined;
+  try {
+    return db.prepare(
+      'SELECT monitoring_active, last_report_at, updated_at FROM runtime_health_devices WHERE user_id=? AND device_id=?',
+    ).get(userId, deviceId) as RuntimeDeviceState | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveDeviceState(
+  userId: string,
+  deviceId: string,
+  monitoringActive: boolean,
+  lastReportAt: number,
+  now: number,
+): void {
+  if (!deviceId) return;
+  db.prepare(`
+    INSERT INTO runtime_health_devices (user_id, device_id, monitoring_active, last_report_at, updated_at)
+    VALUES (?,?,?,?,?)
+    ON CONFLICT(user_id, device_id) DO UPDATE SET
+      monitoring_active=excluded.monitoring_active,
+      last_report_at=excluded.last_report_at,
+      updated_at=excluded.updated_at
+  `).run(userId, deviceId, monitoringActive ? 1 : 0, lastReportAt, now);
+}
+
+/**
+ * 兼容 1.5.8 之前没有设备状态表的旧数据：用最后一个小时桶的已观测时长估算最后有效信号。
+ * 小时桶的 observed_sec 是该小时已观测秒数，结束点约为 小时起点 + observed_sec。
+ */
+export function legacyLastBucketEndOf(userId: string, deviceId: string): number {
+  if (!deviceId) return 0;
+  try {
+    const rows = db.prepare(`
+      SELECT local_date, hour, tz_offset_minutes, observed_sec
+      FROM runtime_health_hourly
+      WHERE user_id=? AND device_id=?
+      ORDER BY local_date DESC, hour DESC LIMIT 48
+    `).all(userId, deviceId) as any[];
+    let last = 0;
+    for (const row of rows) {
+      const observed = clampInt(row.observed_sec, 0, 3600);
+      if (observed <= 0) continue;
+      const tz = clampInt(row.tz_offset_minutes, -720, 840, 480);
+      const start = dateStartMs(String(row.local_date), tz) + Number(row.hour) * 3_600_000;
+      last = Math.max(last, start + observed * 1000);
+    }
+    return last;
+  } catch {
+    return 0;
+  }
+}
+
+/** 最近 7 个自然日（含今天），倒序 */
+export function recentRuntimeDates(now = nowMs(), tzOffsetMinutes = 480): string[] {
+  return Array.from({ length: RUNTIME_RETENTION_DAYS }, (_, i) =>
+    runtimeDateKey(now - i * DAY_MS, tzOffsetMinutes),
+  );
+}
+
 /**
  * 组装一个账号 × 一台设备某天的 24 小时 DTO。
  * 未来小时 = future；过去但没上报 = gray（不伪装成正常）；当前小时按已上报累计值实时判定。
@@ -233,7 +312,9 @@ export function buildRuntimeSide(
   let releasedPlatform = device.platform;
   let releasedVersion = device.appVersion;
   let updatedAt = 0;
-  let lastSyncedAt = lastHealthSyncOf(userId, device.deviceId);
+  const deviceState = deviceStateOf(userId, device.deviceId);
+  let lastSyncedAt = Math.max(lastHealthSyncOf(userId, device.deviceId), Number(deviceState?.last_report_at) || 0);
+  const monitoringActive = deviceState ? Number(deviceState.monitoring_active) === 1 : lastSyncedAt > 0;
   const hours: RuntimeHourDto[] = [];
 
   for (let hour = 0; hour < 24; hour += 1) {
@@ -298,7 +379,7 @@ export function buildRuntimeSide(
    * lastSyncedAt 会持续刷新，因此不会被误算成未响应。
    */
   const lastKnown = Math.min(now, Math.max(lastSyncedAt, serverLastSeenOf(userId, device.deviceId)));
-  if (lastSyncedAt > 0 && lastKnown > 0 && now > lastKnown) {
+  if (monitoringActive && lastSyncedAt > 0 && lastKnown > 0 && now > lastKnown) {
     const grace = RUNTIME_RULES.heartbeatGraceMs;
     const unresponsiveStart = lastKnown + grace;
     const dayStart = dateStartMs(date, tzOffsetMinutes);
@@ -366,22 +447,107 @@ export interface RuntimeReportResult {
 }
 
 /**
+ * 设备从上一轮有效信号到本次上报之间消失了：把这段离线补写成小时桶并落库。
+ *
+ * 为什么不只靠读时推算：设备恢复上报后 last_report_at 会刷新；如果不落库，
+ * 之前空白的小时会永远空白。这里按宽限期把尾部计为未响应，和已有桶用 MAX 合并；
+ * 客户端自己补传的累计值随后按 MAX 合并，两边不会相互覆盖成更小值。
+ */
+function synthesizeRuntimeGap(
+  userId: string,
+  deviceId: string,
+  from: number,
+  to: number,
+  tzOffsetMinutes: number,
+  platform: string,
+  appVersion: string,
+  now: number,
+): void {
+  if (!userId || !deviceId || from <= 0 || to <= from) return;
+  const grace = RUNTIME_RULES.heartbeatGraceMs;
+  const unresponsiveStart = from + grace;
+  const localToday = runtimeDateKey(now, tzOffsetMinutes);
+  const currentHour = runtimeHourOf(now, tzOffsetMinutes);
+  const getExisting = db.prepare(`
+    SELECT observed_sec, unresponsive_sec FROM runtime_health_hourly
+    WHERE user_id=? AND device_id=? AND local_date=? AND hour=?
+  `);
+  const upsertGap = db.prepare(`
+    INSERT INTO runtime_health_hourly
+      (user_id, device_id, local_date, hour, tz_offset_minutes, platform, app_version,
+       observed_sec, disconnect_count, upload_attempts, upload_failed, unresponsive_sec,
+       finalized, updated_at, synced_at)
+    VALUES (?,?,?,?,?,?,?,?,0,0,0,?,?,?,?)
+    ON CONFLICT(user_id, device_id, local_date, hour) DO UPDATE SET
+      tz_offset_minutes=excluded.tz_offset_minutes,
+      platform=CASE WHEN excluded.platform<>'' THEN excluded.platform ELSE runtime_health_hourly.platform END,
+      app_version=CASE WHEN excluded.app_version<>'' THEN excluded.app_version ELSE runtime_health_hourly.app_version END,
+      observed_sec=MAX(runtime_health_hourly.observed_sec, excluded.observed_sec),
+      unresponsive_sec=MAX(runtime_health_hourly.unresponsive_sec, excluded.unresponsive_sec),
+      finalized=MAX(runtime_health_hourly.finalized, excluded.finalized),
+      updated_at=MAX(runtime_health_hourly.updated_at, excluded.updated_at),
+      synced_at=excluded.synced_at
+  `);
+
+  let cursor = from;
+  let guard = 0;
+  while (cursor < to && guard < 24 * 9) {
+    guard += 1;
+    const date = runtimeDateKey(cursor, tzOffsetMinutes);
+    const hour = runtimeHourOf(cursor, tzOffsetMinutes);
+    const hourStart = dateStartMs(date, tzOffsetMinutes) + hour * 3_600_000;
+    const hourEnd = hourStart + 3_600_000;
+    const segEnd = Math.min(to, hourEnd);
+    const gapObserved = Math.max(0, Math.round((segEnd - cursor) / 1000));
+    const gapUnresponsive = Math.max(
+      0,
+      Math.round((Math.min(segEnd, to) - Math.max(cursor, unresponsiveStart)) / 1000),
+    );
+    if (gapObserved > 0) {
+      const existing = getExisting.get(userId, deviceId, date, hour) as any;
+      const observedSec = Math.min(3600, (Number(existing?.observed_sec) || 0) + gapObserved);
+      const unresponsiveSec = Math.min(
+        observedSec,
+        (Number(existing?.unresponsive_sec) || 0) + gapUnresponsive,
+      );
+      const finalized = date < localToday || (date === localToday && hour < currentHour);
+      upsertGap.run(
+        userId,
+        deviceId,
+        date,
+        hour,
+        tzOffsetMinutes,
+        platform,
+        appVersion,
+        observedSec,
+        unresponsiveSec,
+        finalized ? 1 : 0,
+        from,
+        now,
+      );
+    }
+    cursor = segEnd;
+  }
+}
+
+/**
  * 设备上报：只写当前会话设备自己的桶，累计值按 MAX 合并，迟到的旧快照不会倒推。
  */
 export function ingestRuntimeReport(
   userId: string,
   deviceId: string,
   buckets: unknown,
-  opts: { platform?: string; appVersion?: string; tzOffsetMinutes?: number } = {},
+  opts: { platform?: string; appVersion?: string; tzOffsetMinutes?: number; monitoringActive?: boolean } = {},
   now = nowMs(),
 ): RuntimeReportResult {
   const list = Array.isArray(buckets) ? buckets.slice(0, 72) : [];
   const result: RuntimeReportResult = { accepted: 0, rejected: 0, date: runtimeDateKey(now) };
-  if (!deviceId || !list.length) return result;
+  if (!deviceId) return result;
 
   const fallbackTz = clampInt(opts.tzOffsetMinutes, -720, 840, 480);
   const platform = cleanText(opts.platform, 24).toLowerCase();
   const appVersion = cleanText(opts.appVersion, 32);
+  const currentActive = opts.monitoringActive !== false;
 
   const upsert = db.prepare(`
     INSERT INTO runtime_health_hourly
@@ -404,6 +570,14 @@ export function ingestRuntimeReport(
   `);
 
   const tx = db.transaction(() => {
+    const previous = deviceStateOf(userId, deviceId);
+    const previousActive = previous ? Number(previous.monitoring_active) === 1 : true;
+    const previousAt = previous && Number(previous.last_report_at) > 0
+      ? Number(previous.last_report_at)
+      : legacyLastBucketEndOf(userId, deviceId);
+    if (currentActive && previousActive && previousAt > 0 && now - previousAt > RUNTIME_RULES.heartbeatGraceMs) {
+      synthesizeRuntimeGap(userId, deviceId, previousAt, now, fallbackTz, platform, appVersion, now);
+    }
     const minDate = runtimeDateKey(now - 3 * DAY_MS, fallbackTz);
     const maxDate = runtimeDateKey(now + DAY_MS, fallbackTz);
     for (const raw of list) {
@@ -452,6 +626,9 @@ export function ingestRuntimeReport(
       );
       result.accepted += 1;
     }
+    // 即使本轮没有可接受的桶（比如第一次启动还没观测满 1 秒），也要记录设备在线状态；
+    // 之后若设备失联，服务端才能按 last_report_at 补推未响应。
+    saveDeviceState(userId, deviceId, currentActive, now, now);
   });
   tx();
   return result;
@@ -519,6 +696,9 @@ export interface RuntimeAdminRow {
 
 export interface RuntimeAdminOverview {
   date: string;
+  today: string;
+  dates: string[];
+  retentionDays: number;
   generatedAt: number;
   rules: typeof RUNTIME_RULES;
   summary: {
@@ -537,6 +717,10 @@ export interface RuntimeAdminOverview {
 /** 管理后台读取：全部未注销账号的主设备 × 当天 24 小时（北京时区口径） */
 export function adminRuntimeOverview(now = nowMs(), date = runtimeDateKey(now, 480)): RuntimeAdminOverview {
   const tz = 480;
+  const today = runtimeDateKey(now, tz);
+  const dates = recentRuntimeDates(now, tz);
+  // 只允许查看保留窗口内的日期；非法/过期/未来日期统一回落到今天，避免空白页
+  const selectedDate = dates.includes(date) ? date : today;
   const users = db.prepare(`
     SELECT id, name, account FROM users
     WHERE status IS NULL OR status NOT IN ('deleted')
@@ -553,7 +737,7 @@ export function adminRuntimeOverview(now = nowMs(), date = runtimeDateKey(now, 4
   for (const u of users) {
     const device = primaryDeviceOf(String(u.id));
     const info: DeviceInfo = device || { deviceId: '', deviceName: '未绑定设备', platform: '', appVersion: '' };
-    const side = buildRuntimeSide(String(u.id), info, date, now, tz, false);
+    const side = buildRuntimeSide(String(u.id), info, selectedDate, now, tz, false);
     const row: RuntimeAdminRow = {
       uid: String(u.id),
       name: String(u.name || ''),
@@ -587,7 +771,10 @@ export function adminRuntimeOverview(now = nowMs(), date = runtimeDateKey(now, 4
   });
 
   return {
-    date,
+    date: selectedDate,
+    today,
+    dates,
+    retentionDays: RUNTIME_RETENTION_DAYS,
     generatedAt: now,
     rules: RUNTIME_RULES,
     summary: {
@@ -602,6 +789,104 @@ export function adminRuntimeOverview(now = nowMs(), date = runtimeDateKey(now, 4
     },
     users: rows,
   };
+}
+
+/**
+ * 启动时的一次性兼容修复：1.5.8 已有小时桶但还没有设备状态表。
+ * 旧数据里如果最后一条记录停在很久之前，说明设备曾离线；用最后桶结束点补写
+ * 离线时段并建立设备状态，避免升级后页面仍把缺失小时显示成空白。
+ * 已有 runtime_health_devices 记录的设备不会重复处理。
+ */
+export function repairLegacyRuntimeGaps(now = nowMs()): { devices: number; repaired: number } {
+  const rows = db.prepare(`
+    SELECT h.user_id, h.device_id, MAX(h.tz_offset_minutes) AS tz,
+           MAX(h.platform) AS platform, MAX(h.app_version) AS app_version
+    FROM runtime_health_hourly h
+    LEFT JOIN runtime_health_devices d
+      ON d.user_id=h.user_id AND d.device_id=h.device_id
+    WHERE d.user_id IS NULL
+    GROUP BY h.user_id, h.device_id
+  `).all() as any[];
+  const insertMissing = db.prepare(`
+    INSERT INTO runtime_health_hourly
+      (user_id, device_id, local_date, hour, tz_offset_minutes, platform, app_version,
+       observed_sec, disconnect_count, upload_attempts, upload_failed, unresponsive_sec,
+       finalized, updated_at, synced_at)
+    VALUES (?,?,?,?,?,?,?,3600,0,0,0,3600,1,?,?)
+    ON CONFLICT(user_id, device_id, local_date, hour) DO UPDATE SET
+      observed_sec=MAX(runtime_health_hourly.observed_sec, excluded.observed_sec),
+      unresponsive_sec=MAX(runtime_health_hourly.unresponsive_sec, excluded.unresponsive_sec),
+      finalized=MAX(runtime_health_hourly.finalized, excluded.finalized),
+      synced_at=excluded.synced_at
+  `);
+  let repaired = 0;
+  for (const row of rows) {
+    const userId = String(row.user_id || '');
+    const deviceId = String(row.device_id || '');
+    if (!userId || !deviceId) continue;
+    const tz = clampInt(row.tz, -720, 840, 480);
+    const platform = cleanText(row.platform, 24).toLowerCase();
+    const appVersion = cleanText(row.app_version, 32);
+    // 补齐两条已上报小时之间整小时缺失的时段（例如 23 点上报后直接跳到次日 13 点）
+    const observedRows = db.prepare(`
+      SELECT local_date, hour, updated_at FROM runtime_health_hourly
+      WHERE user_id=? AND device_id=? AND observed_sec>0
+      ORDER BY local_date ASC, hour ASC
+    `).all(userId, deviceId) as any[];
+    const hourIndex = (date: string, hour: number): number =>
+      Math.floor((dateStartMs(date, tz) + hour * 3_600_000) / 3_600_000);
+    for (let i = 1; i < observedRows.length; i += 1) {
+      const prev = observedRows[i - 1];
+      const next = observedRows[i];
+      const prevIdx = hourIndex(String(prev.local_date), Number(prev.hour));
+      const nextIdx = hourIndex(String(next.local_date), Number(next.hour));
+      if (nextIdx <= prevIdx + 1) continue;
+      for (let idx = prevIdx + 1; idx < nextIdx; idx += 1) {
+        const hourStart = idx * 3_600_000;
+        insertMissing.run(
+          userId,
+          deviceId,
+          runtimeDateKey(hourStart, tz),
+          runtimeHourOf(hourStart, tz),
+          tz,
+          platform,
+          appVersion,
+          Number(prev.updated_at) || now,
+          now,
+        );
+      }
+      repaired += 1;
+    }
+    const previousAt = legacyLastBucketEndOf(userId, deviceId);
+    if (previousAt > 0 && now - previousAt > RUNTIME_RULES.heartbeatGraceMs) {
+      const tx = db.transaction(() => {
+        synthesizeRuntimeGap(
+          userId,
+          deviceId,
+          previousAt,
+          now,
+          tz,
+          platform,
+          appVersion,
+          now,
+        );
+      });
+      tx();
+      repaired += 1;
+    }
+    saveDeviceState(userId, deviceId, true, now, now);
+  }
+  return { devices: rows.length, repaired };
+}
+
+// 升级到带设备状态表的版本时立即修复一次历史离线空白（幂等：有状态记录的设备会跳过）
+try {
+  const legacyRepair = repairLegacyRuntimeGaps();
+  if (legacyRepair.repaired > 0) {
+    console.log(`[runtime-health] repaired legacy offline gaps for ${legacyRepair.repaired} device(s)`);
+  }
+} catch (e) {
+  console.warn('[runtime-health] legacy gap repair skipped:', (e as Error).message);
 }
 
 export const runtimeHealthRouter = Router();
@@ -619,6 +904,7 @@ runtimeHealthRouter.post('/report', requireAuth, (req, res) => {
       platform: req.body?.platform,
       appVersion: req.body?.appVersion || req.headers['x-client-version'],
       tzOffsetMinutes: req.body?.tzOffsetMinutes,
+      monitoringActive: req.body?.monitoringActive,
     });
     res.json({ ok: true, ...result });
   } catch (e) {

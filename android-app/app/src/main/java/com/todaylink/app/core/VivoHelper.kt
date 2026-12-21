@@ -12,6 +12,10 @@ import android.provider.Settings
 /** vivo / OriginOS 后台保活入口适配 */
 object VivoHelper {
 
+    /** 是否 vivo / iQOO 系（OriginOS / Funtouch OS） */
+    val isVivoBrand: Boolean
+        get() = Build.MANUFACTURER.orEmpty().lowercase() in setOf("vivo", "iqoo")
+
     fun isIgnoringBatteryOptimizations(context: Context): Boolean = try {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         pm.isIgnoringBatteryOptimizations(context.packageName)
@@ -32,13 +36,15 @@ object VivoHelper {
         false
     }
 
-    fun openUsageAccess(context: Context) {
-        runCatching {
-            context.startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
+    /**
+     * 打开「使用情况访问」列表页。
+     * @return true 表示已打开系统列表页
+     */
+    fun openUsageAccess(context: Context): Boolean = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
 
     fun openNotificationSettings(context: Context) {
         runCatching {
@@ -135,14 +141,41 @@ object VivoHelper {
         return false
     }
 
-    fun openAppDetails(context: Context) {
-        runCatching {
-            context.startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}"),
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+    fun openAppDetails(context: Context): Boolean = runCatching {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+
+    /**
+     * 直达 vivo / iQOO 的「后台耗电管理（后台高耗电）」页面。
+     *
+     * 这是 OriginOS 上真正决定会不会被 fast_freezer 冻结的开关：即使已经
+     * 忽略电池优化、进了 Doze 白名单、开着定位前台服务，vivo 仍会把
+     * allowFreeze 置 true 并在退到后台十几秒后冻结整个进程。
+     * 组件名随 OriginOS 版本变化，逐个尝试，最后回落到电池页 / 应用详情。
+     *
+     * @return true 表示已打开厂商的精确页面（或电池页）；false 表示回落到了应用详情
+     */
+    fun openBackgroundHighPower(context: Context): Boolean {
+        val candidates = listOf(
+            // OriginOS 5/6/7 实测：后台高耗电列表页
+            ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.BackgroundHighUsageActivity"),
+            // 旧版：超额耗电管理
+            ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.activity.ExcessivePowerManagerActivity"),
+            ComponentName("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
+            // 再退一步：电池设置主页（后台耗电管理就在这一页里）
+            ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.PowerManagerSettingsActivity"),
+        )
+        for (component in candidates) {
+            val intent = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // 直接启动组件，不依赖 resolveActivity（Android 11+ 包可见性会误报不存在）
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
+        openAppDetails(context)
+        return false
     }
 }

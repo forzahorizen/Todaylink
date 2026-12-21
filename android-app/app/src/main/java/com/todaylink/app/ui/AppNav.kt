@@ -731,6 +731,8 @@ private fun MainScaffold(
                     state = runtimeHealthState,
                     onBack = { nav.popBackStack() },
                     onRefresh = runtimeHealthVm::refresh,
+                    onPrevDay = runtimeHealthVm::previousDay,
+                    onNextDay = runtimeHealthVm::nextDay,
                 )
             }
         }

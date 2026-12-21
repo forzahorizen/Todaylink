@@ -66,6 +66,7 @@
     logout() { return request('/logout', { method: 'POST', body: {} }); },
     bootstrap() { return request('/bootstrap'); },
     audits() { return request('/audits'); },
+    get(path) { return request(path); },
     post(path, body) { return request(path, { method: 'POST', body: body || {} }); },
     get csrfToken() { return csrfToken; },
   };

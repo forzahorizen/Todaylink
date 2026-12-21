@@ -23,7 +23,7 @@ import { clearPresence } from './presence';
 import { clientIpOf } from './auth';
 import { notifyAdminLogin } from './mailer';
 import { healthOverview, recentHealthEvents } from './uploadhealth';
-import { adminRuntimeOverview } from './runtimehealth';
+import { adminRuntimeOverview, runtimeDateKey } from './runtimehealth';
 import { readSmsSettings } from './sms';
 import { runRetentionCleanup } from './retention';
 import { purgeUserData } from './userData';
@@ -1041,8 +1041,10 @@ adminRouter.get('/upload-health', requireAdmin, (req, res) => {
 });
 
 /** 后台运行稳定性：全账号 × 主设备 × 当天 24 小时聚合计数（不返回任何业务内容）。 */
-adminRouter.get('/runtime-health', requireAdmin, (_req, res) => {
-  res.json({ ok: true, data: adminRuntimeOverview(nowMs()) });
+adminRouter.get('/runtime-health', requireAdmin, (req, res) => {
+  const raw = typeof req.query.date === 'string' ? req.query.date : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : runtimeDateKey(nowMs(), 480);
+  res.json({ ok: true, data: adminRuntimeOverview(nowMs(), date) });
 });
 
 adminRouter.get('/audits', requireAdmin, (_req, res) => {

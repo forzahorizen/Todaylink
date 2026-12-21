@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -29,11 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.todaylink.app.core.RuntimeStabilityStatus
 import com.todaylink.app.core.formatStabilityDuration
@@ -52,6 +55,8 @@ import com.todaylink.app.ui.theme.InkSoft
 import com.todaylink.app.ui.theme.Line
 import com.todaylink.app.ui.theme.TlType
 import com.todaylink.app.vm.RuntimeHealthUiState
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -65,6 +70,8 @@ fun RuntimeHealthScreen(
     state: RuntimeHealthUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onPrevDay: () -> Unit,
+    onNextDay: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onRefresh() }
     var selected by remember { mutableStateOf<SelectedRuntimeHour?>(null) }
@@ -73,7 +80,7 @@ fun RuntimeHealthScreen(
     Column(Modifier.fillMaxSize()) {
         TlPanelHead(
             title = "后台运行排查",
-            sub = "今日 24 小时",
+            sub = "最近 7 天",
             onBack = onBack,
         ) {
             if (state.refreshing) {
@@ -91,6 +98,14 @@ fun RuntimeHealthScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            RuntimeDateNavigator(
+                selectedDate = state.selectedDate.ifBlank { state.today },
+                today = state.today,
+                canPrev = state.canPrev,
+                canNext = state.canNext,
+                onPrev = onPrevDay,
+                onNext = onNextDay,
+            )
             when {
                 state.loading && data == null -> TodayCard {
                     Row(
@@ -132,7 +147,7 @@ fun RuntimeHealthScreen(
                         role = "本机",
                         isSelf = true,
                         side = data.self,
-                        emptyHint = if (data.self?.available == true) null else "今日暂无上报",
+                        emptyHint = if (data.self?.available == true) null else if (state.selectedDate == state.today) "今日暂无上报" else "当天暂无上报",
                         onOpenHour = { hour -> selected = SelectedRuntimeHour("self", hour) },
                     )
                     StabilityCard(
@@ -164,6 +179,64 @@ fun RuntimeHealthScreen(
 }
 
 private data class SelectedRuntimeHour(val who: String, val hour: Int)
+
+@Composable
+private fun RuntimeDateNavigator(
+    selectedDate: String,
+    today: String,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DayArrowButton(back = true, enabled = canPrev, description = "前一天", onClick = onPrev)
+        Text(
+            runtimeDateLabel(selectedDate, today),
+            style = TlType.infoValue,
+            color = Ink,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        DayArrowButton(back = false, enabled = canNext, description = "后一天", onClick = onNext)
+    }
+}
+
+@Composable
+private fun DayArrowButton(back: Boolean, enabled: Boolean, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.72f else 0.34f))
+            .border(1.dp, Line.copy(alpha = 0.85f), CircleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            TlIcons.Chevron,
+            contentDescription = null,
+            tint = if (enabled) InkSoft else InkFaint.copy(alpha = 0.35f),
+            modifier = Modifier.size(16.dp).rotate(if (back) 180f else 0f),
+        )
+    }
+}
+
+private fun runtimeDateLabel(selectedDate: String, today: String): String {
+    val date = runCatching { LocalDate.parse(selectedDate) }.getOrNull() ?: return selectedDate
+    val todayDate = runCatching { LocalDate.parse(today) }.getOrNull()
+    val label = DateTimeFormatter.ofPattern("M月d日 EEE", Locale.CHINA).format(date)
+    return when {
+        todayDate != null && date == todayDate -> "$label · 今天"
+        todayDate != null && date == todayDate.minusDays(1) -> "$label · 昨天"
+        else -> label
+    }
+}
 
 @Composable
 private fun StabilityCard(
@@ -235,7 +308,7 @@ private fun StabilityCard(
                 }
                 val bg = when (status) {
                     RuntimeStabilityStatus.Green, RuntimeStabilityStatus.Amber, RuntimeStabilityStatus.Red -> BarTrack
-                    RuntimeStabilityStatus.Gray -> Color(0xFFEEF2F7)
+                    RuntimeStabilityStatus.Gray -> Color(0xFFCBD5E1)
                     RuntimeStabilityStatus.Future -> Color(0xFFE9EEF5).copy(alpha = 0.65f)
                 }
                 val color = barColor(status)
@@ -286,7 +359,7 @@ private fun StabilityLegend() {
         LegendDot(BrandGreen, "稳定")
         LegendDot(BrandAmber, "提醒")
         LegendDot(BrandRed, "不稳定")
-        LegendDot(Color(0xFFE2E8F0), "无数据")
+        LegendDot(Color(0xFFCBD5E1), "未上报")
     }
 }
 
@@ -331,7 +404,7 @@ private fun RuntimeHourDialog(whoLabel: String, hour: RuntimeHourDto, onDismiss:
             }
             if (empty) {
                 Text(
-                    if (status == RuntimeStabilityStatus.Future) "这个小时还没开始" else "这个小时暂无上报",
+                    if (status == RuntimeStabilityStatus.Future) "这个小时还没开始" else "这个小时未上报",
                     style = TlType.bodySm,
                     color = InkSoft,
                     modifier = Modifier.padding(top = 2.dp),
@@ -388,7 +461,7 @@ private fun statusText(status: RuntimeStabilityStatus): String = when (status) {
     RuntimeStabilityStatus.Green -> "稳定"
     RuntimeStabilityStatus.Amber -> "提醒"
     RuntimeStabilityStatus.Red -> "不稳定"
-    RuntimeStabilityStatus.Gray -> "无数据"
+    RuntimeStabilityStatus.Gray -> "未上报"
     RuntimeStabilityStatus.Future -> "未开始"
 }
 

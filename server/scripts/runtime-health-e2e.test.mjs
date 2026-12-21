@@ -208,6 +208,9 @@ try {
   assert.equal(rt.rules.uploadFailLimit, 30);
   assert.equal(rt.rules.disconnectLimit, 1);
   assert.equal(rt.rules.unresponsiveRatio, 0.5);
+  assert.equal(rt.dates.length, 7);
+  assert.equal(rt.today, date);
+  assert.equal(rt.retentionDays, 7);
   assert.ok(rt.users.length >= 2);
   const adminA = rt.users.find((u) => u.account === 'runtime_a');
   const adminB = rt.users.find((u) => u.account === 'runtime_b');
@@ -223,6 +226,12 @@ try {
   assert.equal(direct.status, 200);
   assert.equal(directData.data.rules.uploadFailLimit, 30);
   assert.ok(directData.data.users.length >= 2);
+  const yesterday = rt.dates[1];
+  const histRes = await fetch(`${BASE}/api/admin/runtime-health?date=${yesterday}`, { headers: { Cookie: cookies, Accept: 'application/json' } });
+  const histData = await histRes.json();
+  assert.equal(histRes.status, 200);
+  assert.equal(histData.data.date, yesterday);
+  assert.equal(histData.data.dates.length, 7);
 
   // 审计链里应有一次登录，runtimeHealth 接口不暴露原始业务内容
   assert.ok(!JSON.stringify(rt).includes('123.456'), 'no location content');

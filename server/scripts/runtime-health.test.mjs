@@ -212,6 +212,124 @@ check('对方设备失联后，服务端按最后有效信号补推未响应并�
   assert.equal(o.peer.hours[15].triggers.unresponsive, true);
 });
 
+check('设备离线两小时后恢复上报：离线小时会落库，不再被新上报冲成空白', () => {
+  db.prepare("INSERT INTO users (id, account, password_hash, name, created_at) VALUES ('u4','acc4','x','离线恢复',1)").run();
+  db.prepare(`
+    INSERT INTO device_sessions (id, user_id, device_id, device_name, platform, role, status, created_at, last_seen_at, share_location, client_version)
+    VALUES ('s4','u4','dev4','离线恢复手机','android','owner','active',1,?,0,'v-test')
+  `).run(now);
+  runtime.ingestRuntimeReport('u4', 'dev4', [
+    { date, hour: 13, ...hour({ observedSec: 1800 }), updatedAt: now },
+  ], { tzOffsetMinutes: tz, monitoringActive: true }, now);
+  const later = now + 2 * 3600_000; // 16:37，中间 14、15 点完全没上报
+  runtime.ingestRuntimeReport('u4', 'dev4', [
+    { date, hour: 16, ...hour({ observedSec: 60, updatedAt: later }), updatedAt: later },
+  ], { tzOffsetMinutes: tz, monitoringActive: true }, later);
+  const persisted = db.prepare(
+    'SELECT hour, observed_sec, unresponsive_sec, finalized FROM runtime_health_hourly WHERE user_id=? AND device_id=? ORDER BY hour',
+  ).all('u4', 'dev4');
+  assert.deepEqual(persisted.map((r) => Number(r.hour)), [13, 14, 15, 16]);
+  const h14 = persisted.find((r) => Number(r.hour) === 14);
+  const h15 = persisted.find((r) => Number(r.hour) === 15);
+  const h16 = persisted.find((r) => Number(r.hour) === 16);
+  assert.equal(Number(h14.observed_sec), 23 * 60);
+  assert.equal(Number(h14.unresponsive_sec), 17 * 60);
+  assert.equal(Number(h15.observed_sec), 3600);
+  assert.equal(Number(h15.unresponsive_sec), 3600);
+  assert.equal(Number(h15.finalized), 1);
+  assert.equal(Number(h16.unresponsive_sec), 37 * 60);
+  assert.equal(Number(h16.finalized), 0);
+  const side = runtime.userRuntimeOverview('u4', 'dev4', date, tz, later).self;
+  assert.equal(side.hours[14].status, 'red');
+  assert.equal(side.hours[15].status, 'red');
+  assert.equal(side.hours[16].status, 'red');
+  assert.equal(side.hours[16].isCurrent, true);
+});
+
+check('主动暂停后台守护期间不上报：恢复后不会把暂停时间补成未响应', () => {
+  db.prepare("INSERT INTO users (id, account, password_hash, name, created_at) VALUES ('u5','acc5','x','主动暂停',1)").run();
+  db.prepare(`
+    INSERT INTO device_sessions (id, user_id, device_id, device_name, platform, role, status, created_at, last_seen_at, share_location, client_version)
+    VALUES ('s5','u5','dev5','暂停测试手机','android','owner','active',1,?,0,'v-test')
+  `).run(now);
+  runtime.ingestRuntimeReport('u5', 'dev5', [
+    { date, hour: 13, ...hour({ observedSec: 1800 }), updatedAt: now },
+  ], { tzOffsetMinutes: tz, monitoringActive: true }, now);
+  const pausedAt = now + 2 * 3600_000;
+  runtime.ingestRuntimeReport('u5', 'dev5', [], { tzOffsetMinutes: tz, monitoringActive: false }, pausedAt);
+  const state = db.prepare('SELECT monitoring_active, last_report_at FROM runtime_health_devices WHERE user_id=? AND device_id=?').get('u5', 'dev5');
+  assert.equal(Number(state.monitoring_active), 0);
+  const resumedAt = now + 3 * 3600_000;
+  runtime.ingestRuntimeReport('u5', 'dev5', [
+    { date, hour: 17, ...hour({ observedSec: 120, updatedAt: resumedAt }), updatedAt: resumedAt },
+  ], { tzOffsetMinutes: tz, monitoringActive: true }, resumedAt);
+  const hours = db.prepare('SELECT hour FROM runtime_health_hourly WHERE user_id=? AND device_id=? ORDER BY hour').all('u5', 'dev5').map((r) => Number(r.hour));
+  assert.deepEqual(hours, [13, 17]);
+});
+
+check('管理后台历史查询：最近 7 天倒序，非法/过期日期回落到今天', () => {
+  const dates = runtime.recentRuntimeDates(now, tz);
+  assert.equal(dates.length, 7);
+  assert.equal(dates[0], date);
+  assert.equal(dates[6], '2026-12-13');
+  const past = runtime.adminRuntimeOverview(now, '2026-12-19');
+  assert.equal(past.date, '2026-12-19');
+  assert.equal(past.today, date);
+  assert.deepEqual(past.dates, dates);
+  assert.equal(past.retentionDays, 7);
+  const old = runtime.adminRuntimeOverview(now, '2026-12-01');
+  assert.equal(old.date, date);
+});
+
+check('旧版遗留数据升级后首次上报：按最后小时桶估算信号并补写离线空白', () => {
+  db.prepare("INSERT INTO users (id, account, password_hash, name, created_at) VALUES ('u6','acc6','x','旧数据设备',1)").run();
+  db.prepare(`
+    INSERT INTO device_sessions (id, user_id, device_id, device_name, platform, role, status, created_at, last_seen_at, share_location, client_version)
+    VALUES ('s6','u6','dev6','旧数据手机','android','owner','active',1,?,0,'v1.6.7')
+  `).run(now);
+  const ins = db.prepare(`
+    INSERT INTO runtime_health_hourly
+      (user_id, device_id, local_date, hour, tz_offset_minutes, platform, app_version,
+       observed_sec, disconnect_count, upload_attempts, upload_failed, unresponsive_sec,
+       finalized, updated_at, synced_at)
+    VALUES ('u6','dev6',?,?,?, 'android','v1.6.7', ?,0,10,0,0,?,?,?)
+  `);
+  ins.run('2026-12-18', 23, tz, 1792, 1, now - 18 * 3600_000, now);
+  ins.run(date, 13, tz, 5, 0, now - 30 * 60_000, now);
+  runtime.ingestRuntimeReport('u6', 'dev6', [
+    { date, hour: 14, ...hour({ observedSec: 10, updatedAt: now }), updatedAt: now },
+  ], { tzOffsetMinutes: tz, monitoringActive: true }, now);
+  const rows = db.prepare('SELECT local_date, hour, observed_sec, unresponsive_sec FROM runtime_health_hourly WHERE user_id=? AND device_id=? ORDER BY local_date, hour').all('u6', 'dev6');
+  assert.ok(rows.some((r) => r.local_date === date && Number(r.hour) === 13 && Number(r.unresponsive_sec) > 3000));
+  assert.ok(rows.some((r) => r.local_date === date && Number(r.hour) === 14 && Number(r.unresponsive_sec) === 37 * 60));
+});
+
+check('启动兼容修复：无需等待设备再次上报，立即补写旧数据的离线空白并建立状态', () => {
+  db.prepare("INSERT INTO users (id, account, password_hash, name, created_at) VALUES ('u7','acc7','x','启动修复',1)").run();
+  db.prepare(`
+    INSERT INTO device_sessions (id, user_id, device_id, device_name, platform, role, status, created_at, last_seen_at, share_location, client_version)
+    VALUES ('s7','u7','dev7','启动修复手机','android','owner','active',1,?,0,'v1.6.7')
+  `).run(now);
+  const ins = db.prepare(`
+    INSERT INTO runtime_health_hourly
+      (user_id, device_id, local_date, hour, tz_offset_minutes, platform, app_version,
+       observed_sec, disconnect_count, upload_attempts, upload_failed, unresponsive_sec,
+       finalized, updated_at, synced_at)
+    VALUES ('u7','dev7',?,?,?, 'android','v1.6.7', ?,0,10,0,0,?,?,?)
+  `);
+  ins.run('2026-12-18', 23, tz, 1792, 1, now - 18 * 3600_000, now);
+  ins.run(date, 13, tz, 5, 0, now - 30 * 60_000, now);
+  const res = runtime.repairLegacyRuntimeGaps(now);
+  assert.ok(res.repaired >= 1);
+  const side = runtime.userRuntimeOverview('u7', 'dev7', date, tz, now).self;
+  assert.equal(side.hours[0].status, 'red');
+  assert.equal(side.hours[12].status, 'red');
+  assert.equal(side.hours[13].status, 'red');
+  assert.ok(side.hours[13].unresponsiveSec > 0);
+  const st = runtime.deviceStateOf('u7', 'dev7');
+  assert.equal(Number(st.monitoring_active), 1);
+});
+
 db.close();
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* Windows 上句柄延迟释放也无妨，临时目录由系统清理 */ }
 console.log(`\n${passed} checks passed`);
